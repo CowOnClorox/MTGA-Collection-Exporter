@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1
+
+- Retried Arena collection reads while the local tracker is still initializing.
+- Replaced internal tracker stack traces with clear recovery instructions.
+- Included tracker compatibility warnings when Arena's current Unity version may not be supported.
+
 ## 1.0.0
 
 - Initial public release.

@@ -2,10 +2,16 @@ package core
 
 import (
 	"archive/zip"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSelectAssetsPrefersWindowsX64Zip(t *testing.T) {
@@ -89,6 +95,73 @@ func TestCheckedArchiveSizeEnforcesExtractionLimit(t *testing.T) {
 	}
 	if _, err := checkedArchiveSize(1, ^uint64(0)); err == nil {
 		t.Fatal("overflowing archive size was accepted")
+	}
+}
+
+func TestReadCollectionRetriesUntilArenaInventoryIsReady(t *testing.T) {
+	previousDelay := daemonReadRetryDelay
+	daemonReadRetryDelay = time.Millisecond
+	t.Cleanup(func() { daemonReadRetryDelay = previousDelay })
+
+	cardCalls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		response.Header().Set("Content-Type", "application/json")
+		switch request.URL.Path {
+		case "/cards":
+			cardCalls++
+			if cardCalls == 1 {
+				_ = json.NewEncoder(response).Encode(CardsResponse{
+					Error: "System.NullReferenceException: Object reference not set at GetInventoryServiceWrapper",
+				})
+				return
+			}
+			_ = json.NewEncoder(response).Encode(CardsResponse{Cards: []OwnedCard{{GrpID: 10, Owned: 4}}})
+		case "/allCards":
+			_ = json.NewEncoder(response).Encode(AllCardsResponse{Cards: []LocalCard{{GrpID: 10, Title: "Test Card"}}})
+		default:
+			http.NotFound(response, request)
+		}
+	}))
+	defer server.Close()
+
+	session := DaemonSession{BaseURL: server.URL}
+	owned, cards, err := session.ReadCollection(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cardCalls != 2 || len(owned) != 1 || len(cards) != 1 {
+		t.Fatalf("calls = %d, owned = %+v, cards = %+v", cardCalls, owned, cards)
+	}
+}
+
+func TestRetryDaemonReadClassifiesPersistentInventoryFailure(t *testing.T) {
+	previousDelay := daemonReadRetryDelay
+	daemonReadRetryDelay = 0
+	t.Cleanup(func() { daemonReadRetryDelay = previousDelay })
+
+	attempts := 0
+	err := retryDaemonRead(context.Background(), func() error {
+		attempts++
+		return errors.New("System.NullReferenceException: Object reference not set at GetInventoryServiceWrapper")
+	})
+	if !errors.Is(err, errArenaInventoryUnavailable) {
+		t.Fatalf("error = %v", err)
+	}
+	if attempts != daemonReadAttempts {
+		t.Fatalf("attempts = %d, want %d", attempts, daemonReadAttempts)
+	}
+}
+
+func TestRetryDaemonReadStopsOnCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	called := false
+	err := retryDaemonRead(ctx, func() error {
+		called = true
+		return nil
+	})
+	if !errors.Is(err, context.Canceled) || called {
+		t.Fatalf("error = %v, called = %v", err, called)
 	}
 }
 

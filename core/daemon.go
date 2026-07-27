@@ -45,6 +45,12 @@ type githubAsset struct {
 const (
 	maxArchiveEntries       = 10_000
 	maxArchiveExtractedSize = uint64(1 << 30)
+	daemonReadAttempts      = 12
+)
+
+var (
+	errArenaInventoryUnavailable = errors.New("MTG Arena inventory is unavailable")
+	daemonReadRetryDelay         = 500 * time.Millisecond
 )
 
 func probeDaemon(ctx context.Context, port int) (StatusResponse, error) {
@@ -683,18 +689,104 @@ func (s *DaemonSession) stopProcess() {
 
 func (s *DaemonSession) ReadCollection(ctx context.Context) ([]OwnedCard, []LocalCard, error) {
 	var cr CardsResponse
-	if err := doJSON(ctx, "GET", s.BaseURL+"/cards", nil, &cr); err != nil {
+	if err := retryDaemonRead(ctx, func() error {
+		cr = CardsResponse{}
+		if err := doJSON(ctx, http.MethodGet, s.BaseURL+"/cards", nil, &cr); err != nil {
+			return err
+		}
+		if cr.Error != "" {
+			return errors.New(cr.Error)
+		}
+		if len(cr.Cards) == 0 {
+			return fmt.Errorf("%w: tracker returned no owned cards", errArenaInventoryUnavailable)
+		}
+		return nil
+	}); err != nil {
 		return nil, nil, err
-	}
-	if cr.Error != "" {
-		return nil, nil, errors.New(cr.Error)
 	}
 	var ar AllCardsResponse
-	if err := doJSON(ctx, "GET", s.BaseURL+"/allCards", nil, &ar); err != nil {
+	if err := retryDaemonRead(ctx, func() error {
+		ar = AllCardsResponse{}
+		if err := doJSON(ctx, http.MethodGet, s.BaseURL+"/allCards", nil, &ar); err != nil {
+			return err
+		}
+		if ar.Error != "" {
+			return errors.New(ar.Error)
+		}
+		if len(ar.Cards) == 0 {
+			return fmt.Errorf("%w: tracker returned no Arena card data", errArenaInventoryUnavailable)
+		}
+		return nil
+	}); err != nil {
 		return nil, nil, err
 	}
-	if ar.Error != "" {
-		return nil, nil, errors.New(ar.Error)
-	}
 	return cr.Cards, ar.Cards, nil
+}
+
+func retryDaemonRead(ctx context.Context, operation func() error) error {
+	var lastErr error
+	for attempt := 0; attempt < daemonReadAttempts; attempt++ {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		lastErr = operation()
+		if lastErr == nil {
+			return nil
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if !isRetryableDaemonReadError(lastErr) {
+			return lastErr
+		}
+		if attempt == daemonReadAttempts-1 {
+			break
+		}
+		timer := time.NewTimer(daemonReadRetryDelay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+	if isInventoryReadinessError(lastErr) {
+		return fmt.Errorf("%w: %v", errArenaInventoryUnavailable, lastErr)
+	}
+	return lastErr
+}
+
+func isRetryableDaemonReadError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if isInventoryReadinessError(err) {
+		return true
+	}
+	var networkErr net.Error
+	if errors.As(err, &networkErr) {
+		return true
+	}
+	text := strings.ToLower(err.Error())
+	return strings.Contains(text, "http 5") ||
+		strings.Contains(text, "connection refused") ||
+		strings.Contains(text, "connection reset") ||
+		strings.Contains(text, "forcibly closed") ||
+		strings.Contains(text, "process is not running")
+}
+
+func isInventoryReadinessError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, errArenaInventoryUnavailable) {
+		return true
+	}
+	text := strings.ToLower(err.Error())
+	referenceError := strings.Contains(text, "nullreferenceexception") ||
+		strings.Contains(text, "object reference not set")
+	return referenceError &&
+		(strings.Contains(text, "inventoryservicewrapper") ||
+			strings.Contains(text, "getinventoryservicewrapper") ||
+			strings.Contains(text, "wrappercontroller"))
 }

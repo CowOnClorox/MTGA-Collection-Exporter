@@ -78,7 +78,7 @@ func Export(ctx context.Context, p Paths, opt ExportOptions, log *Logger, progre
 	reportProgress(progress, Progress{Percent: 10, Stage: "Reading MTGA collection", Detail: "Reading owned cards and Arena's card database..."})
 	owned, local, err := sess.ReadCollection(ctx)
 	if err != nil {
-		return res, classifyCollectionError(err)
+		return res, classifyCollectionError(err, sess.Warning)
 	}
 	owned, duplicates := deduplicateOwnedCards(owned)
 	localMap := map[int]LocalCard{}
@@ -289,10 +289,20 @@ func classifyDaemonError(err error) error {
 		return err
 	}
 }
-func classifyCollectionError(err error) error {
+func classifyCollectionError(err error, trackerWarning string) error {
 	s := strings.ToLower(err.Error())
+	if errors.Is(err, errArenaInventoryUnavailable) || isInventoryReadinessError(err) {
+		message := "MTG Arena's collection is not ready. Open Decks or Collection, wait for it to finish loading, and retry the export."
+		if trackerWarning != "" {
+			message += "\r\n\r\nTracker compatibility warning: " + trackerWarning
+		}
+		return errors.New(message)
+	}
 	if strings.Contains(s, "process") || strings.Contains(s, "running") {
-		return errors.New("MTGA is not ready. Open Arena, log in, and open Decks or Collection before exporting")
+		return errors.New("MTG Arena is not ready. Open Arena, log in, and open Decks or Collection before exporting")
+	}
+	if strings.Contains(s, "system.") || strings.Contains(s, "\n   at ") {
+		return errors.New("The local tracker could not read MTG Arena. Open Decks or Collection, wait for it to finish loading, and retry the export")
 	}
 	return err
 }

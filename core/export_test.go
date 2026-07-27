@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -65,5 +66,18 @@ func TestDashboardEscapesCardAndWarningText(t *testing.T) {
 	}
 	if !strings.Contains(html, "&lt;script&gt;") {
 		t.Fatalf("escaped text not found in dashboard: %s", html)
+	}
+}
+
+func TestClassifyCollectionErrorHidesTrackerStackTrace(t *testing.T) {
+	raw := errors.New("System.NullReferenceException: Object reference not set\n   at GetInventoryServiceWrapper")
+	got := classifyCollectionError(raw, "Unity version 2022.3.62 is not supported.")
+	if strings.Contains(got.Error(), "NullReferenceException") || strings.Contains(got.Error(), "GetInventoryServiceWrapper") {
+		t.Fatalf("raw tracker stack was exposed: %v", got)
+	}
+	for _, expected := range []string{"Open Decks or Collection", "compatibility warning"} {
+		if !strings.Contains(strings.ToLower(got.Error()), strings.ToLower(expected)) {
+			t.Fatalf("error %q does not contain %q", got, expected)
+		}
 	}
 }
