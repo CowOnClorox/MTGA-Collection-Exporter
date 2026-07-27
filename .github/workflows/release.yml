@@ -1,0 +1,52 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.26.5'
+          cache: true
+      - name: Confirm the tagged commit is on main
+        shell: pwsh
+        run: |
+          git fetch origin main
+          if ($LASTEXITCODE -ne 0) { throw 'Could not fetch origin/main.' }
+          git merge-base --is-ancestor $env:GITHUB_SHA origin/main
+          if ($LASTEXITCODE -ne 0) { throw 'Release tags must point to a commit on main.' }
+      - name: Build release assets
+        shell: pwsh
+        run: |
+          $Version = '${{ github.ref_name }}'.TrimStart('v')
+          ./scripts/build-release.ps1 -Version $Version
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-release-${{ github.ref_name }}
+          path: dist/*
+          if-no-files-found: error
+      - name: Publish GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $Version = '${{ github.ref_name }}'.TrimStart('v')
+          $Notes = "./docs/RELEASE_NOTES_v$Version.md"
+          if (-not (Test-Path -LiteralPath $Notes)) { throw "Missing release notes: $Notes" }
+          gh release create '${{ github.ref_name }}' dist/* --verify-tag --notes-file $Notes --title 'MTGA Collection Exporter ${{ github.ref_name }}'

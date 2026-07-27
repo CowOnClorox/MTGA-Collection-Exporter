@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.26.5'
+          cache: true
+      - name: Check formatting
+        shell: pwsh
+        run: |
+          $Files = @(Get-ChildItem -Recurse -Filter '*.go' -File | Select-Object -ExpandProperty FullName)
+          $Unformatted = @(gofmt -l $Files)
+          if ($Unformatted.Count -gt 0) { throw "Run gofmt on:`n$($Unformatted -join "`n")" }
+      - name: Run tests
+        run: go test -mod=readonly -shuffle=on -count=1 ./...
+      - name: Run vet
+        run: go vet -mod=readonly ./...
+      - name: Run static analysis
+        run: go run honnef.co/go/tools/cmd/staticcheck@v0.7.0 ./...
+      - name: Vulnerability scan
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.6.0 ./...
+
+  race:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.26.5'
+          cache: true
+      - name: Run race detector
+        run: go test -mod=readonly -race -shuffle=on -count=1 ./core
