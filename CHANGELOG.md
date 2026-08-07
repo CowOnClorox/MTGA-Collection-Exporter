@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2
+
+- Hardened archive extraction against ZIP path-traversal entries.
+
 ## 1.0.1
 
 - Retried Arena collection reads while the local tracker is still initializing.

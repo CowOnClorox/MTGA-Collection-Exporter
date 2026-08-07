@@ -413,6 +413,12 @@ func unzip(src, dst string) error {
 	var declaredSize uint64
 	var writtenSize uint64
 	for _, f := range r.File {
+		// Reject parent-directory components before deriving a filesystem path.
+		// Keep this check adjacent to the archive entry so both the runtime
+		// protection and static analysis see that untrusted names are guarded.
+		if strings.Contains(f.Name, "..") {
+			return fmt.Errorf("archive contains unsafe path %q", f.Name)
+		}
 		declaredSize, err = checkedArchiveSize(declaredSize, f.UncompressedSize64)
 		if err != nil {
 			return err

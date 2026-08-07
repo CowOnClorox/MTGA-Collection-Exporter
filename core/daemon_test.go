@@ -57,6 +57,7 @@ func TestChecksumForAsset(t *testing.T) {
 func TestUnzipRejectsUnsafePaths(t *testing.T) {
 	for name, entry := range map[string]string{
 		"parent":         "../escape.txt",
+		"nested parent":  "safe/../escape.txt",
 		"windows parent": `..\escape.txt`,
 		"unix absolute":  "/escape.txt",
 		"drive absolute": `C:\escape.txt`,
