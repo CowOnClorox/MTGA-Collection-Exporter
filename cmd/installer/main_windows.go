@@ -4,12 +4,14 @@ package main
 
 import (
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/CowOnClorox/MTGA-Collection-Exporter/internal/winui"
 )
@@ -65,7 +67,7 @@ func install() (string, error) {
 	}
 	stopInstalledApplication()
 	if err := replaceInstallation(staging, installDir); err != nil {
-		return "", fmt.Errorf("could not replace the installed application: %w", err)
+		return "", fmt.Errorf("could not replace the installed application in %s. Close any window or program using that folder, then run Setup again: %w", installDir, err)
 	}
 	executable := filepath.Join(installDir, application+".exe")
 	uninstaller := filepath.Join(installDir, "Uninstall "+application+".exe")
@@ -97,6 +99,27 @@ func stopInstalledApplication() {
 	_ = command.Run()
 }
 
+// Windows can keep a just-stopped executable locked for a moment, and
+// antivirus scans freshly written files, so folder moves are retried.
+var (
+	renamePath    = os.Rename
+	renameRetries = 20
+	renameDelay   = 500 * time.Millisecond
+)
+
+func renameWithRetry(from, to string) error {
+	var err error
+	for attempt := 1; attempt <= renameRetries; attempt++ {
+		if err = renamePath(from, to); err == nil || errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		if attempt < renameRetries {
+			time.Sleep(renameDelay)
+		}
+	}
+	return err
+}
+
 func replaceInstallation(staging, destination string) error {
 	backup := destination + ".previous"
 	if err := os.RemoveAll(backup); err != nil {
@@ -104,16 +127,16 @@ func replaceInstallation(staging, destination string) error {
 	}
 	hadExisting := false
 	if _, err := os.Stat(destination); err == nil {
-		if err := os.Rename(destination, backup); err != nil {
+		if err := renameWithRetry(destination, backup); err != nil {
 			return err
 		}
 		hadExisting = true
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	if err := os.Rename(staging, destination); err != nil {
+	if err := renameWithRetry(staging, destination); err != nil {
 		if hadExisting {
-			_ = os.Rename(backup, destination)
+			_ = renameWithRetry(backup, destination)
 		}
 		return err
 	}
