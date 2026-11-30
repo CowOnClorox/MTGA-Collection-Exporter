@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.4
 
 - Setup retries replacing an existing installation for up to 10 seconds while Windows or antivirus still holds the old files, and restores the previous version if it cannot.
 
