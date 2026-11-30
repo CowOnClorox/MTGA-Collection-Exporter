@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAggregateRowsKeepsUnnamedPrintingsSeparate(t *testing.T) {
@@ -78,6 +79,24 @@ func TestClassifyCollectionErrorHidesTrackerStackTrace(t *testing.T) {
 	for _, expected := range []string{"Open Decks or Collection", "compatibility warning"} {
 		if !strings.Contains(strings.ToLower(got.Error()), strings.ToLower(expected)) {
 			t.Fatalf("error %q does not contain %q", got, expected)
+		}
+	}
+}
+
+func TestOutputFilenameFollowsProfile(t *testing.T) {
+	at := time.Date(2026, 11, 30, 21, 45, 12, 0, time.Local)
+	for _, tc := range []struct {
+		profile Profile
+		want    string
+	}{
+		{Profile{}, "mtga_collection.csv"},
+		{Profile{Rich: true, Legality: "brawl"}, "mtga_brawl_collection.csv"},
+		{Profile{Rich: true, Aggregate: true}, "mtga_deckbuilding_collection.csv"},
+		{Profile{Rich: true, Aggregate: true, Legality: "standard"}, "mtga_standard_deckbuilding.csv"},
+		{Profile{Rich: true, ChangesOnly: true, Timestamped: true}, "mtga_collection_changes_2026-11-30_214512.csv"},
+	} {
+		if got := OutputFilename(tc.profile, at); got != tc.want {
+			t.Errorf("OutputFilename(%+v) = %q, want %q", tc.profile, got, tc.want)
 		}
 	}
 }

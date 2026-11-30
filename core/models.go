@@ -162,6 +162,11 @@ type ExportResult struct {
 	NewMetadata   int
 	CacheNames    int
 	Duration      time.Duration
+	// Rows, RowCopies and RowColors describe the rows written to the CSV,
+	// after the profile's change, legality and aggregation filters.
+	Rows      int
+	RowCopies int
+	RowColors map[string]int
 }
 
 type Progress struct {

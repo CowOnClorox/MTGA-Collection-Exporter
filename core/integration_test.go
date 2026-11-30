@@ -68,6 +68,9 @@ func TestExportPipelineAndSuspiciousSnapshotProtection(t *testing.T) {
 	if result.Stats.TotalCopies != 4 || result.Stats.UniqueNames != 1 || result.SnapshotPath == "" {
 		t.Fatalf("unexpected export result: %+v", result)
 	}
+	if result.Rows != 1 || result.RowCopies != 4 || result.RowColors["Colorless"] != 4 {
+		t.Fatalf("exported rows = %d, copies = %d, colours = %v; want 1 row of 4 colourless copies", result.Rows, result.RowCopies, result.RowColors)
+	}
 	if len(result.Warnings) == 0 || !strings.Contains(result.Warnings[0], "unreadable collection snapshot") {
 		t.Fatalf("corrupt snapshot warning is missing: %v", result.Warnings)
 	}

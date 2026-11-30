@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0
+
+- Redesigned the main window and profile editor with a simpler layout in the Windows 11 style.
+- Followed the Windows light or dark mode setting and accent colour, including the title bar and menus, and switched live when either changes. High contrast themes use the system colours.
+- Scaled the interface correctly on high-DPI displays and when moving between monitors.
+- Replaced the menu bar with a More options menu, and the export and update pop-ups with a status line that links to the exported file and folder.
+- Showed a colour breakdown of the exported copies after exports with card details.
+- Renamed the built-in profiles in plain language and described each one in a sentence.
+- Made the profile editor preview the file name, switch off options that don't apply, and reject duplicate profile names.
+- Added keyboard navigation with Tab, Enter and Esc.
+
 ## 1.0.5
 
 - Looked up cards by Arena ID when Scryfall cannot match them by name, so adventure, split, Room, transforming and Alchemy rebalanced cards get metadata and legalities instead of blank values.

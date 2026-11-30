@@ -65,11 +65,11 @@ func ResolvePaths() (Paths, error) {
 
 func DefaultProfiles() []Profile {
 	return []Profile{
-		{ID: "basic-printings", Name: "Basic — all printings", Builtin: true},
-		{ID: "rich-printings", Name: "Rich — all printings", Builtin: true, Rich: true, Backup: true},
-		{ID: "deckbuilding", Name: "Deckbuilding — aggregate by name", Builtin: true, Rich: true, Aggregate: true, Backup: true},
+		{ID: "basic-printings", Name: "All printings", Builtin: true},
+		{ID: "rich-printings", Name: "All printings with card details", Builtin: true, Rich: true, Backup: true},
+		{ID: "deckbuilding", Name: "Deckbuilding", Builtin: true, Rich: true, Aggregate: true, Backup: true},
 		{ID: "standard-deckbuilding", Name: "Standard deckbuilding", Builtin: true, Rich: true, Aggregate: true, Legality: "standard", Backup: true},
-		{ID: "changes", Name: "Changes since previous export", Builtin: true, Rich: true, ChangesOnly: true, Timestamped: true, Backup: true},
+		{ID: "changes", Name: "Changes since last export", Builtin: true, Rich: true, ChangesOnly: true, Timestamped: true, Backup: true},
 	}
 }
 
