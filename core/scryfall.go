@@ -29,7 +29,30 @@ type scrySetResponse struct {
 	NextPage string    `json:"next_page"`
 }
 
+// MetadataMaxAge is how long cached Scryfall data for a card is trusted.
+// Legalities change with bans, unbans, reprints and rotation, so a cached
+// card is fetched again once its data is older than this.
+const MetadataMaxAge = 7 * 24 * time.Hour
+
 func normName(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+
+func metadataStale(m CardMeta, now time.Time) bool {
+	return m.CachedAt.IsZero() || now.Sub(m.CachedAt) >= MetadataMaxAge
+}
+
+// withCardFields copies card-level (oracle) data from fresh onto a cached
+// printing, keeping the printing's own set, number and rarity.
+func withCardFields(printing, fresh CardMeta) CardMeta {
+	printing.ManaCost = fresh.ManaCost
+	printing.CMC = fresh.CMC
+	printing.Colors = fresh.Colors
+	printing.ColorIdentity = fresh.ColorIdentity
+	printing.TypeLine = fresh.TypeLine
+	printing.OracleText = fresh.OracleText
+	printing.Legalities = fresh.Legalities
+	printing.CachedAt = fresh.CachedAt
+	return printing
+}
 
 func LoadCache(p Paths) (CacheFile, error) {
 	c := CacheFile{Schema: CacheSchema, ByName: map[string]CardMeta{}, ByArenaID: map[string]CardMeta{}, SetNames: map[string]string{}, MissingNames: map[string]time.Time{}}
@@ -69,12 +92,13 @@ func UpdateScryfallCache(ctx context.Context, p Paths, cache CacheFile, names []
 		}
 	}
 	pending := make([]string, 0)
+	checkedAt := time.Now()
 	for k, n := range unique {
 		if refresh {
 			pending = append(pending, n)
 			continue
 		}
-		if _, ok := cache.ByName[k]; ok {
+		if m, ok := cache.ByName[k]; ok && !metadataStale(m, checkedAt) {
 			continue
 		}
 		if t, ok := cache.MissingNames[k]; ok && time.Since(t) < 30*24*time.Hour {
@@ -83,6 +107,16 @@ func UpdateScryfallCache(ctx context.Context, p Paths, cache CacheFile, names []
 		pending = append(pending, n)
 	}
 	sort.Strings(pending)
+	// Scryfall returns one printing per name, so other printings cached by
+	// Arena ID would otherwise keep their old legalities forever.
+	printingsByName := map[string][]string{}
+	if len(pending) > 0 {
+		for id, m := range cache.ByArenaID {
+			if k := normName(m.Name); k != "" {
+				printingsByName[k] = append(printingsByName[k], id)
+			}
+		}
+	}
 	newCount := 0
 	for start := 0; start < len(pending); start += 75 {
 		end := start + 75
@@ -126,6 +160,11 @@ func UpdateScryfallCache(ctx context.Context, p Paths, cache CacheFile, names []
 			_, existed := cache.ByName[k]
 			cache.ByName[k] = m
 			delete(cache.MissingNames, k)
+			for _, id := range printingsByName[k] {
+				if id != fmt.Sprint(m.ArenaID) {
+					cache.ByArenaID[id] = withCardFields(cache.ByArenaID[id], m)
+				}
+			}
 			if m.ArenaID > 0 {
 				cache.ByArenaID[fmt.Sprint(m.ArenaID)] = m
 			}

@@ -302,7 +302,7 @@ func classifyCollectionError(err error, trackerWarning string) error {
 		return errors.New("MTG Arena is not ready. Open Arena, log in, and open Decks or Collection before exporting")
 	}
 	if strings.Contains(s, "system.") || strings.Contains(s, "\n   at ") {
-		return errors.New("The local tracker could not read MTG Arena. Open Decks or Collection, wait for it to finish loading, and retry the export")
+		return errors.New("MTG Arena could not be read by the local tracker. Open Decks or Collection, wait for it to finish loading, and retry the export")
 	}
 	return err
 }
