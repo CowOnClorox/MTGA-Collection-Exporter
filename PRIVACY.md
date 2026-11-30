@@ -11,7 +11,7 @@ Collection snapshots, exports, logs, settings, backups, and cached card metadata
 The application may contact:
 
 - GitHub to download or update `mtga-tracker-daemon` and to check application releases.
-- Scryfall to retrieve metadata for card names missing from the local cache.
+- Scryfall to retrieve metadata for card names that are missing from the local cache or were cached more than 7 days ago, so that bans, unbans and reprints are picked up.
 
 The application does not intentionally send Wizards credentials, player identifiers, complete collection files, or locally generated CSV files.
 

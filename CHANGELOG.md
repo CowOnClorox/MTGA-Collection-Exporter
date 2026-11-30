@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.3
+
+- Re-fetched cached Scryfall metadata after 7 days so format legalities pick up bans, unbans, reprints and rotation.
+- Applied refreshed legalities to every cached printing of a card, not only the printing Scryfall returns.
+
 ## 1.0.2
 
 - Hardened archive extraction against ZIP path-traversal entries.
