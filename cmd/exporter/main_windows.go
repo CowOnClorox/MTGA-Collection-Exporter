@@ -18,202 +18,55 @@ import (
 	"github.com/CowOnClorox/MTGA-Collection-Exporter/core"
 )
 
-const (
-	className            = "MTGACollectionExporter"
-	WM_CREATE            = 0x0001
-	WM_DESTROY           = 0x0002
-	WM_SIZE              = 0x0005
-	WM_CLOSE             = 0x0010
-	WM_GETMINMAXINFO     = 0x0024
-	WM_COMMAND           = 0x0111
-	WM_SETICON           = 0x0080
-	WM_APP               = 0x8000
-	WM_APP_PROGRESS      = WM_APP + 1
-	WM_APP_DONE          = WM_APP + 2
-	WM_APP_UPDATE_CHECK  = WM_APP + 3
-	WM_APP_UPDATE_READY  = WM_APP + 4
-	ICON_SMALL           = 0
-	ICON_BIG             = 1
-	SW_HIDE              = 0
-	SW_SHOW              = 5
-	SW_SHOWNORMAL        = 1
-	SIZE_MINIMIZED       = 1
-	CW_USEDEFAULT        = 0x80000000
-	WS_OVERLAPPEDWINDOW  = 0x00CF0000
-	WS_VISIBLE           = 0x10000000
-	WS_CHILD             = 0x40000000
-	WS_TABSTOP           = 0x00010000
-	WS_BORDER            = 0x00800000
-	WS_VSCROLL           = 0x00200000
-	ES_AUTOHSCROLL       = 0x0080
-	ES_AUTOVSCROLL       = 0x0040
-	ES_MULTILINE         = 0x0004
-	ES_READONLY          = 0x0800
-	BS_PUSHBUTTON        = 0x00000000
-	BS_AUTOCHECKBOX      = 0x00000003
-	BS_GROUPBOX          = 0x00000007
-	CBS_DROPDOWNLIST     = 0x0003
-	CBS_HASSTRINGS       = 0x0200
-	SS_LEFT              = 0x00000000
-	PBM_SETRANGE32       = WM_APP + 6
-	PBM_SETPOS           = WM_APP + 2
-	BM_GETCHECK          = 0x00F0
-	BM_SETCHECK          = 0x00F1
-	BST_CHECKED          = 1
-	BST_UNCHECKED        = 0
-	CB_ADDSTRING         = 0x0143
-	CB_RESETCONTENT      = 0x014B
-	CB_GETCURSEL         = 0x0147
-	CB_SETCURSEL         = 0x014E
-	CBN_SELCHANGE        = 1
-	EM_SETSEL            = 0x00B1
-	EM_REPLACESEL        = 0x00C2
-	WM_SETFONT           = 0x0030
-	MB_OK                = 0x00000000
-	MB_ICONINFORMATION   = 0x00000040
-	MB_ICONWARNING       = 0x00000030
-	MB_ICONERROR         = 0x00000010
-	MB_YESNO             = 0x00000004
-	IDYES                = 6
-	ERROR_ALREADY_EXISTS = 183
-	IMAGE_ICON           = 1
-	LR_LOADFROMFILE      = 0x0010
-	LR_DEFAULTSIZE       = 0x0040
-	BIF_RETURNONLYFSDIRS = 0x0001
-	BIF_NEWDIALOGSTYLE   = 0x0040
-	RDW_INVALIDATE       = 0x0001
-	RDW_ERASE            = 0x0004
-	RDW_ALLCHILDREN      = 0x0080
-	RDW_UPDATENOW        = 0x0100
-	SWP_NOMOVE           = 0x0002
-	SWP_NOZORDER         = 0x0004
-	SWP_NOACTIVATE       = 0x0010
-)
+const className = "MTGACollectionExporter"
 
 const (
 	idProfile = 1001 + iota
-	idOutput
-	idBrowse
-	idExport
-	idCancel
-	idHistory
-	idDashboard
-	idOpenCache
-	idClearCache
-	idCheckUpdates
-	idAbout
-	idProgress
-	idStatus
-	idLog
+	idProfileLabel
 	idProfileOptions
 	idProfileSummary
-	idOpenLast
+	idOutputLabel
+	idOutput
+	idBrowse
+	idStatus
+	idStatusLine2
+	idStatusDetail
+	idLinkA
+	idLinkB
+	idLog
 	idDetails
+	idMore
+	idExport
 )
 
-type POINT struct{ X, Y int32 }
-type RECT struct{ Left, Top, Right, Bottom int32 }
-type MINMAXINFO struct {
-	PtReserved     POINT
-	PtMaxSize      POINT
-	PtMaxPosition  POINT
-	PtMinTrackSize POINT
-	PtMaxTrackSize POINT
-}
-type MSG struct {
-	Hwnd           uintptr
-	Message        uint32
-	WParam, LParam uintptr
-	Time           uint32
-	Pt             POINT
-	LPrivate       uint32
-}
-type WNDCLASSEX struct {
-	CbSize                                   uint32
-	Style                                    uint32
-	LpfnWndProc                              uintptr
-	CbClsExtra, CbWndExtra                   int32
-	HInstance, HIcon, HCursor, HbrBackground uintptr
-	LpszMenuName, LpszClassName              *uint16
-	HIconSm                                  uintptr
-}
-type BROWSEINFO struct {
-	HwndOwner, PidlRoot uintptr
-	PszDisplayName      *uint16
-	LpszTitle           *uint16
-	UlFlags             uint32
-	Lpfn                uintptr
-	LParam              uintptr
-	IImage              int32
-}
-
-var (
-	user32                  = syscall.NewLazyDLL("user32.dll")
-	kernel32                = syscall.NewLazyDLL("kernel32.dll")
-	shell32                 = syscall.NewLazyDLL("shell32.dll")
-	comctl32                = syscall.NewLazyDLL("comctl32.dll")
-	gdi32                   = syscall.NewLazyDLL("gdi32.dll")
-	procRegisterClassEx     = user32.NewProc("RegisterClassExW")
-	procCreateWindowEx      = user32.NewProc("CreateWindowExW")
-	procDefWindowProc       = user32.NewProc("DefWindowProcW")
-	procShowWindow          = user32.NewProc("ShowWindow")
-	procUpdateWindow        = user32.NewProc("UpdateWindow")
-	procGetMessage          = user32.NewProc("GetMessageW")
-	procTranslateMessage    = user32.NewProc("TranslateMessage")
-	procDispatchMessage     = user32.NewProc("DispatchMessageW")
-	procPostQuitMessage     = user32.NewProc("PostQuitMessage")
-	procSendMessage         = user32.NewProc("SendMessageW")
-	procPostMessage         = user32.NewProc("PostMessageW")
-	procSetWindowText       = user32.NewProc("SetWindowTextW")
-	procGetWindowText       = user32.NewProc("GetWindowTextW")
-	procGetWindowTextLength = user32.NewProc("GetWindowTextLengthW")
-	procGetClientRect       = user32.NewProc("GetClientRect")
-	procGetWindowRect       = user32.NewProc("GetWindowRect")
-	procMoveWindow          = user32.NewProc("MoveWindow")
-	procSetWindowPos        = user32.NewProc("SetWindowPos")
-	procRedrawWindow        = user32.NewProc("RedrawWindow")
-	procEnableWindow        = user32.NewProc("EnableWindow")
-	procDestroyWindow       = user32.NewProc("DestroyWindow")
-	procMessageBox          = user32.NewProc("MessageBoxW")
-	procLoadCursor          = user32.NewProc("LoadCursorW")
-	procLoadImage           = user32.NewProc("LoadImageW")
-	procSetForegroundWindow = user32.NewProc("SetForegroundWindow")
-	procCreateMutex         = kernel32.NewProc("CreateMutexW")
-	procGetLastError        = kernel32.NewProc("GetLastError")
-	procGetModuleHandle     = kernel32.NewProc("GetModuleHandleW")
-	procMoveMemory          = kernel32.NewProc("RtlMoveMemory")
-	procShellExecute        = shell32.NewProc("ShellExecuteW")
-	procBrowseForFolder     = shell32.NewProc("SHBrowseForFolderW")
-	procGetPathFromIDList   = shell32.NewProc("SHGetPathFromIDListW")
-	procCoTaskMemFree       = ole32Proc("CoTaskMemFree")
-	procInitCommonControls  = comctl32.NewProc("InitCommonControls")
-	procCreateFont          = gdi32.NewProc("CreateFontW")
-)
-
-func ole32Proc(name string) *syscall.LazyProc { return syscall.NewLazyDLL("ole32.dll").NewProc(name) }
-func w(s string) *uint16                      { p, _ := syscall.UTF16PtrFromString(s); return p }
-func loword(v uintptr) uint16                 { return uint16(v & 0xffff) }
-func hiword(v uintptr) uint16                 { return uint16((v >> 16) & 0xffff) }
+const mainStyle = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN
 
 var app *application
-var uiFont uintptr
 
 type application struct {
-	hwnd                 uintptr
-	controls             map[int]uintptr
-	paths                core.Paths
-	settings             core.Settings
-	logger               *core.Logger
-	profiles             []core.Profile
+	hwnd     uintptr
+	ui       *uiWindow
+	controls map[int]uintptr
+	layout   mainLayout
+	paths    core.Paths
+	settings core.Settings
+	logger   *core.Logger
+	profiles []core.Profile
+
+	status       statusView
+	progressArea rect
+	stripArea    rect
+
 	mu                   sync.Mutex
 	progress             core.Progress
 	result               core.ExportResult
 	err                  error
 	cancel               context.CancelFunc
 	running              bool
+	cancelling           bool
+	exportProfile        core.Profile
 	detailsVisible       bool
 	refreshAll           bool
-	menu                 uintptr
 	updateManifest       core.UpdateManifest
 	updateAvailable      bool
 	updateCheckErr       error
@@ -244,18 +97,20 @@ func main() {
 	settings := loadApplicationSettings(paths)
 	app = &application{paths: paths, settings: settings, logger: core.NewLogger(paths.AppLog), profiles: settings.Profiles, controls: map[int]uintptr{}}
 	procInitCommonControls.Call()
+	loadTheme()
 	instance, _, _ := procGetModuleHandle.Call(0)
 	cls := w(className)
 	cursor, _, _ := procLoadCursor.Call(0, 32512)
-	wc := WNDCLASSEX{CbSize: uint32(unsafe.Sizeof(WNDCLASSEX{})), LpfnWndProc: syscall.NewCallback(wndProc), HInstance: instance, HCursor: cursor, HbrBackground: 6, LpszClassName: cls}
+	wc := WNDCLASSEX{CbSize: uint32(unsafe.Sizeof(WNDCLASSEX{})), LpfnWndProc: syscall.NewCallback(wndProc), HInstance: instance, HCursor: cursor, LpszClassName: cls}
 	procRegisterClassEx.Call(uintptr(unsafe.Pointer(&wc)))
-	hwnd, _, _ := procCreateWindowEx.Call(0, uintptr(unsafe.Pointer(cls)), uintptr(unsafe.Pointer(w(core.AppName+" "+core.AppVersion))), WS_OVERLAPPEDWINDOW|WS_VISIBLE, 100, 70, 900, 320, 0, 0, instance, 0)
+	const useDefault = 0x80000000
+	hwnd, _, _ := procCreateWindowEx.Call(0, uintptr(unsafe.Pointer(cls)), uintptr(unsafe.Pointer(w(core.AppName))), mainStyle, useDefault, useDefault, useDefault, useDefault, 0, 0, instance, 0)
 	if hwnd == 0 {
 		message(0, "Could not create the application window.", core.AppName, MB_OK|MB_ICONERROR)
 		return
 	}
-	app.hwnd = hwnd
 	loadAppIcon(hwnd)
+	sizeMainWindow(app.ui.dpi.px(mainWidth), false)
 	procShowWindow.Call(hwnd, SW_SHOW)
 	procUpdateWindow.Call(hwnd)
 	procSetForegroundWindow.Call(hwnd)
@@ -264,6 +119,14 @@ func main() {
 		r, _, _ := procGetMessage.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
 		if int32(r) <= 0 {
 			break
+		}
+		if profileEditor != nil && profileEditor.hwnd != 0 {
+			if handled, _, _ := procIsDialogMessage.Call(profileEditor.hwnd, uintptr(unsafe.Pointer(&msg))); handled != 0 {
+				continue
+			}
+		}
+		if handled, _, _ := procIsDialogMessage.Call(app.hwnd, uintptr(unsafe.Pointer(&msg))); handled != 0 {
+			continue
 		}
 		procTranslateMessage.Call(uintptr(unsafe.Pointer(&msg)))
 		procDispatchMessage.Call(uintptr(unsafe.Pointer(&msg)))
@@ -286,21 +149,36 @@ func loadApplicationSettings(paths core.Paths) core.Settings {
 }
 
 func wndProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
+	if app != nil && app.ui != nil && app.ui.hwnd == hwnd {
+		if r, handled := app.ui.handle(msg, wparam, lparam); handled {
+			return r
+		}
+	}
 	switch msg {
 	case WM_CREATE:
 		app.hwnd = hwnd
-		createControls(hwnd)
-		createApplicationMenu(hwnd)
+		app.ui = newUIWindow(hwnd)
+		app.ui.extra = paintStatusExtras
+		app.ui.layout = layoutMainWindow
+		applyWindowFrame(hwnd)
+		createControls()
 		startAutomaticUpdateCheck()
 		return 0
 	case WM_SIZE:
 		if wparam != SIZE_MINIMIZED {
-			resizeControls(hwnd, int(loword(lparam)), int(hiword(lparam)))
+			layoutMainWindow()
 		}
 		return 0
 	case WM_GETMINMAXINFO:
-		setMinimumWindowSize(lparam, app != nil && app.detailsVisible)
+		if app != nil && app.ui != nil {
+			setMinimumWindowSize(lparam)
+		}
 		return 0
+	case DM_GETDEFID:
+		if app.running {
+			return 0
+		}
+		return DC_HASDEFID<<16 | idExport
 	case WM_COMMAND:
 		handleCommand(int(loword(wparam)), int(hiword(wparam)))
 		return 0
@@ -308,8 +186,10 @@ func wndProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 		app.mu.Lock()
 		p := app.progress
 		app.mu.Unlock()
-		setText(app.controls[idStatus], p.Stage+" — "+p.Detail)
-		procSendMessage.Call(app.controls[idProgress], PBM_SETPOS, uintptr(p.Percent), 0)
+		if app.running && !app.cancelling {
+			line, detail := progressText(p)
+			showStatus(statusView{kind: statusRunning, line1: line, detail: detail, percent: p.Percent})
+		}
 		return 0
 	case WM_APP_DONE:
 		finishExport()
@@ -326,147 +206,428 @@ func wndProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 	case WM_DESTROY:
 		procPostQuitMessage.Call(0)
 		return 0
+	case WM_NCDESTROY:
+		if app.ui != nil {
+			app.ui.release()
+			app.ui = nil
+		}
 	}
 	r, _, _ := procDefWindowProc.Call(hwnd, uintptr(msg), wparam, lparam)
 	return r
 }
 
-func createControls(hwnd uintptr) {
-	uiFont, _, _ = procCreateFont.Call(uintptr(uint32(0xfffffff0)), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, uintptr(unsafe.Pointer(w("Segoe UI"))))
-	label(hwnd, "Export profile", 20, 18, 120, 22)
-	combo := control(hwnd, "COMBOBOX", "", WS_CHILD|WS_VISIBLE|WS_TABSTOP|CBS_DROPDOWNLIST|CBS_HASSTRINGS, 145, 15, 560, 300, idProfile)
-	app.controls[idProfile] = combo
-	button(hwnd, "Profile options…", 715, 14, 145, 28, idProfileOptions)
-	label(hwnd, "Output folder", 20, 55, 120, 22)
-	app.controls[idOutput] = control(hwnd, "EDIT", app.settings.OutputDir, WS_CHILD|WS_VISIBLE|WS_TABSTOP|WS_BORDER|ES_AUTOHSCROLL, 145, 52, 615, 24, idOutput)
-	button(hwnd, "Browse…", 770, 51, 90, 27, idBrowse)
-	app.controls[idProfileSummary] = label(hwnd, "", 20, 88, 840, 24)
-	app.controls[idExport] = button(hwnd, "Export collection", 20, 118, 165, 36, idExport)
-	app.controls[idCancel] = button(hwnd, "Cancel", 195, 118, 90, 36, idCancel)
-	procEnableWindow.Call(app.controls[idCancel], 0)
-	button(hwnd, "Open last export", 295, 118, 135, 36, idOpenLast)
-	button(hwnd, "Show details", 750, 118, 110, 36, idDetails)
-	app.controls[idProgress] = control(hwnd, "msctls_progress32", "", WS_CHILD|WS_VISIBLE, 20, 166, 840, 22, idProgress)
-	procSendMessage.Call(app.controls[idProgress], PBM_SETRANGE32, 0, 100)
-	app.controls[idStatus] = label(hwnd, "Ready", 20, 196, 840, 23)
-	app.controls[idLog] = control(hwnd, "EDIT", "", WS_CHILD|WS_VISIBLE|WS_BORDER|WS_VSCROLL|ES_MULTILINE|ES_AUTOVSCROLL|ES_READONLY, 20, 228, 840, 120, idLog)
-	procShowWindow.Call(app.controls[idLog], SW_HIDE)
-	resizeControlsToClient(hwnd)
+func createControls() {
+	u := app.ui
+	c := app.controls
+	c[idProfileLabel] = u.label("Profile", roleLabel, fontBody, idProfileLabel)
+	c[idProfile] = u.combo(idProfile)
+	c[idProfileOptions] = u.button("Edit…", idProfileOptions, roleButton)
+	c[idProfileSummary] = u.label("", roleSecondary, fontCaption, idProfileSummary)
+	c[idOutputLabel] = u.label("Save to", roleLabel, fontBody, idOutputLabel)
+	c[idOutput] = u.edit(app.settings.OutputDir, idOutput, ES_AUTOHSCROLL)
+	c[idBrowse] = u.button("Change…", idBrowse, roleButton)
+
+	c[idStatus] = u.add("STATIC", "", SS_LEFT|SS_NOPREFIX|SS_ENDELLIPSIS, idStatus, roleLabel, fontBody)
+	c[idStatusLine2] = u.label("", roleSecondary, fontBody, idStatusLine2)
+	c[idStatusDetail] = u.add("STATIC", "", SS_RIGHT|SS_NOPREFIX, idStatusDetail, roleSecondary, fontBody)
+	c[idLinkA] = u.button("", idLinkA, roleLink)
+	c[idLinkB] = u.button("", idLinkB, roleLink)
+	c[idLog] = u.edit("", idLog, WS_VSCROLL|ES_MULTILINE|ES_AUTOVSCROLL|ES_READONLY)
+	procSendMessage.Call(c[idLog], WM_SETFONT, u.fonts.caption, 0)
+	u.fontOf[c[idLog]] = fontCaption
+	setVisible(c[idLog], false)
+
+	c[idDetails] = u.button("Show details", idDetails, roleLink)
+	c[idMore] = u.iconButton("More options", glyphMore, idMore)
+	c[idExport] = u.button("Export collection", idExport, roleAccent)
+	for _, id := range []int{idDetails, idMore, idExport} {
+		u.inFooter[c[id]] = true
+	}
+
 	populateProfiles()
-	appendLog("Ready. Basic exports use Arena-local data; Rich exports download card names that are uncached or more than 7 days old.\r\n")
+	appendLog("Ready. Exports with card details download card data that is missing or more than 7 days old.\r\n")
 	showCacheSummary()
+	showStatus(idleStatus())
 }
 
-type controlRect struct {
-	x, y, width, height int
+// mainLayout is where every main-window control sits, in client pixels.
+type mainLayout struct {
+	profileLabel, profile, profileOptions, summary rect
+	outputLabel, outputFrame, browse               rect
+	status, logFrame                               rect
+	details, more, export                          rect
+	footerTop, compactHeight                       int
 }
 
-func calculateControlLayout(clientWidth, clientHeight int, detailsVisible bool) map[int]controlRect {
-	const (
-		margin           = 20
-		minimumWidth     = 760
-		minimumHeight    = 300
-		minimumLogHeight = 120
-	)
-	if clientWidth < minimumWidth {
-		clientWidth = minimumWidth
-	}
-	if clientHeight < minimumHeight {
-		clientHeight = minimumHeight
-	}
-
-	right := clientWidth - margin
-	profileOptionsX := right - 145
-	browseX := right - 90
-
-	layout := map[int]controlRect{
-		idProfile:        {x: 145, y: 15, width: profileOptionsX - 155, height: 300},
-		idProfileOptions: {x: profileOptionsX, y: 14, width: 145, height: 28},
-		idOutput:         {x: 145, y: 52, width: browseX - 155, height: 24},
-		idBrowse:         {x: browseX, y: 51, width: 90, height: 27},
-		idProfileSummary: {x: margin, y: 88, width: clientWidth - 2*margin, height: 24},
-		idExport:         {x: margin, y: 118, width: 165, height: 36},
-		idCancel:         {x: 195, y: 118, width: 90, height: 36},
-		idOpenLast:       {x: 295, y: 118, width: 135, height: 36},
-		idDetails:        {x: right - 110, y: 118, width: 110, height: 36},
-		idProgress:       {x: margin, y: 166, width: clientWidth - 2*margin, height: 22},
-		idStatus:         {x: margin, y: 196, width: clientWidth - 2*margin, height: 23},
-		idLog:            {x: margin, y: 228, width: clientWidth - 2*margin, height: maxInt(minimumLogHeight, clientHeight-248)},
-	}
-	if !detailsVisible {
-		layout[idLog] = controlRect{x: margin, y: 228, width: clientWidth - 2*margin, height: minimumLogHeight}
-	}
-	return layout
+// mainMetrics are the measurements layoutMain needs from the window.
+type mainMetrics struct {
+	width, height             int
+	dpi                       dpiScale
+	summaryHeight             int
+	detailsWidth, exportWidth int
+	details                   bool
 }
 
-func maxInt(a, b int) int {
-	if a > b {
-		return a
+// Main window measurements in pixels at 100% scaling.
+const (
+	mainWidth      = 640
+	mainMinWidth   = 520
+	pageMargin     = 24
+	topPadding     = 20
+	labelHeight    = 20
+	labelGap       = 8
+	rowHeight      = 32
+	sideButton     = 96
+	controlGap     = 8
+	sectionGap     = 24
+	statusHeight   = 88
+	footerHeight   = 64
+	logGap         = 16
+	logMinHeight   = 160
+	logOpenHeight  = 220
+	exportMinWidth = 140
+)
+
+func layoutMain(m mainMetrics) mainLayout {
+	d := m.dpi
+	width := max(m.width, d.px(mainMinWidth))
+	left, right := d.px(pageMargin), width-d.px(pageMargin)
+	side, row := d.px(sideButton), d.px(rowHeight)
+	fieldWidth := right - left - side - d.px(controlGap)
+
+	var l mainLayout
+	y := d.px(topPadding)
+	l.profileLabel = rect{left, y, right - left, d.px(labelHeight)}
+	y += d.px(labelHeight + labelGap)
+	l.profile = rect{left, y, fieldWidth, row}
+	l.profileOptions = rect{right - side, y, side, row}
+	y += row + d.px(labelGap)
+	l.summary = rect{left, y, right - left, m.summaryHeight}
+	y += m.summaryHeight + d.px(sectionGap)
+	l.outputLabel = rect{left, y, right - left, d.px(labelHeight)}
+	y += d.px(labelHeight + labelGap)
+	l.outputFrame = rect{left, y, fieldWidth, row}
+	l.browse = rect{right - side, y, side, row}
+	y += row + d.px(sectionGap)
+	l.status = rect{left, y, right - left, d.px(statusHeight)}
+	y += d.px(statusHeight)
+
+	footer := d.px(footerHeight)
+	l.compactHeight = y + d.px(sectionGap) + footer
+	height := max(m.height, l.compactHeight)
+	if m.details {
+		height = max(height, l.compactHeight+d.px(logGap+logMinHeight))
+		top := y + d.px(logGap)
+		l.logFrame = rect{left, top, right - left, height - footer - d.px(sectionGap) - top}
 	}
-	return b
+	l.footerTop = height - footer
+	buttonY := l.footerTop + (footer-row)/2
+	l.details = rect{left, buttonY, m.detailsWidth, row}
+	l.export = rect{right - m.exportWidth, buttonY, m.exportWidth, row}
+	l.more = rect{l.export.x - d.px(controlGap) - row, buttonY, row, row}
+	return l
 }
 
-func resizeControlsToClient(hwnd uintptr) {
-	var rect RECT
-	ok, _, _ := procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&rect)))
-	if ok != 0 {
-		resizeControls(hwnd, int(rect.Right-rect.Left), int(rect.Bottom-rect.Top))
-	}
+func currentMetrics(width, height int) mainMetrics {
+	u := app.ui
+	d := u.dpi
+	contentWidth := max(width, d.px(mainMinWidth)) - 2*d.px(pageMargin)
+	summary := max(u.textHeight(u.fonts.caption, getText(app.controls[idProfileSummary]), contentWidth), d.px(16))
+	detailsWidth := max(u.textWidth(u.fonts.body, "Show details"), u.textWidth(u.fonts.body, "Hide details")) + d.px(4)
+	exportWidth := max(d.px(exportMinWidth), u.textWidth(u.fonts.body, "Export collection")+d.px(32))
+	return mainMetrics{width: width, height: height, dpi: d, summaryHeight: summary, detailsWidth: detailsWidth, exportWidth: exportWidth, details: app.detailsVisible}
 }
 
-func resizeControls(hwnd uintptr, clientWidth, clientHeight int) {
-	if app == nil {
+func layoutMainWindow() {
+	if app == nil || app.ui == nil || len(app.controls) == 0 {
 		return
 	}
-	for id, rect := range calculateControlLayout(clientWidth, clientHeight, app.detailsVisible) {
-		h := app.controls[id]
-		if h != 0 {
-			procMoveWindow.Call(h, uintptr(rect.x), uintptr(rect.y), uintptr(rect.width), uintptr(rect.height), 0)
+	width, height := clientSize(app.hwnd)
+	l := layoutMain(currentMetrics(width, height))
+	app.layout = l
+	u := app.ui
+	c := app.controls
+	u.footerTop = l.footerTop
+	move(c[idProfileLabel], l.profileLabel)
+	u.placeCombo(c[idProfile], l.profile)
+	move(c[idProfileOptions], l.profileOptions)
+	move(c[idProfileSummary], l.summary)
+	move(c[idOutputLabel], l.outputLabel)
+	u.placeField(c[idOutput], l.outputFrame, false)
+	move(c[idBrowse], l.browse)
+	if app.detailsVisible {
+		u.placeField(c[idLog], l.logFrame, true)
+	}
+	move(c[idDetails], l.details)
+	move(c[idMore], l.more)
+	move(c[idExport], l.export)
+	layoutStatus()
+	redrawAll(app.hwnd)
+}
+
+// resizeMainWindow keeps the window's width and sets its height to fit the
+// content, with room for the log when details is true.
+func resizeMainWindow(details bool) {
+	width, _ := clientSize(app.hwnd)
+	sizeMainWindow(width, details)
+}
+
+func sizeMainWindow(width int, details bool) {
+	if app == nil || app.ui == nil {
+		return
+	}
+	d := app.ui.dpi
+	width = max(width, d.px(mainMinWidth))
+	l := layoutMain(currentMetrics(width, 0))
+	height := l.compactHeight
+	if details {
+		height += d.px(logGap + logOpenHeight)
+	}
+	outerWidth, outerHeight := windowSizeForClient(width, height, mainStyle, 0, d)
+	procSetWindowPos.Call(app.hwnd, 0, 0, 0, uintptr(outerWidth), uintptr(outerHeight), SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)
+	layoutMainWindow()
+}
+
+func setMinimumWindowSize(lparam uintptr) {
+	d := app.ui.dpi
+	l := app.layout
+	height := l.compactHeight
+	if height == 0 {
+		return
+	}
+	if app.detailsVisible {
+		height += d.px(logGap + logMinHeight)
+	}
+	width, outerHeight := windowSizeForClient(d.px(mainMinWidth), height, mainStyle, 0, d)
+	var info MINMAXINFO
+	readPointer(unsafe.Pointer(&info), lparam, unsafe.Sizeof(info))
+	info.PtMinTrackSize = POINT{X: int32(width), Y: int32(outerHeight)}
+	writePointer(lparam, unsafe.Pointer(&info), unsafe.Sizeof(info))
+}
+
+// statusKind says how the status area under the form is arranged.
+type statusKind int
+
+const (
+	statusIdle    statusKind = iota // a line of text, with links after it
+	statusRunning                   // what the export is doing and a progress line
+	statusResult                    // the outcome of an action
+)
+
+type statusLink struct {
+	text   string
+	action func()
+}
+
+type statusView struct {
+	kind    statusKind
+	line1   string
+	role    controlRole // colour of line1
+	line2   string      // secondary text under line1
+	detail  string      // right-aligned beside line1 while running
+	links   []statusLink
+	percent int
+	shares  []colourShare
+}
+
+func showStatus(s statusView) {
+	if app.running && s.kind != statusRunning {
+		return
+	}
+	app.status = s
+	c := app.controls
+	setText(c[idStatus], s.line1)
+	app.ui.roles[c[idStatus]] = s.role
+	setText(c[idStatusLine2], s.line2)
+	setText(c[idStatusDetail], s.detail)
+	for i, id := range []int{idLinkA, idLinkB} {
+		if i < len(s.links) {
+			setText(c[id], s.links[i].text)
 		}
 	}
-	procRedrawWindow.Call(hwnd, 0, 0, RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN|RDW_UPDATENOW)
+	layoutStatus()
+	invalidate(c[idStatus])
+	invalidate(c[idStatusLine2])
+	invalidate(c[idStatusDetail])
+	r := app.layout.status.win()
+	r.Top -= int32(app.ui.dpi.px(sectionGap))
+	procInvalidateRect.Call(app.hwnd, uintptr(unsafe.Pointer(&r)), 0)
 }
 
-func setMinimumWindowSize(lparam uintptr, detailsVisible bool) {
-	var info MINMAXINFO
-	procMoveMemory.Call(uintptr(unsafe.Pointer(&info)), lparam, unsafe.Sizeof(info))
-	minHeight := int32(300)
-	if detailsVisible {
-		minHeight = 430
+// layoutStatus arranges the status area for app.status. The block is
+// anchored to the bottom of the area so it sits just above the footer.
+func layoutStatus() {
+	u, c, s, area := app.ui, app.controls, app.status, app.layout.status
+	if area.w <= 0 {
+		return
 	}
-	info.PtMinTrackSize = POINT{X: 780, Y: minHeight}
-	procMoveMemory.Call(lparam, uintptr(unsafe.Pointer(&info)), unsafe.Sizeof(info))
+	d := u.dpi
+	line := d.px(20)
+	linkGap := d.px(12)
+	links := []uintptr{c[idLinkA], c[idLinkB]}
+	for i, h := range links {
+		setVisible(h, i < len(s.links))
+	}
+	app.progressArea, app.stripArea = rect{}, rect{}
+
+	if s.kind == statusRunning {
+		bar := d.px(3)
+		y := area.bottom() - bar - d.px(10) - line
+		detailWidth := min(u.textWidth(u.fonts.body, s.detail)+d.px(2), area.w/2)
+		move(c[idStatus], rect{area.x, y, area.w - detailWidth - linkGap, line})
+		move(c[idStatusDetail], rect{area.right() - detailWidth, y, detailWidth, line})
+		setVisible(c[idStatus], true)
+		setVisible(c[idStatusDetail], s.detail != "")
+		setVisible(c[idStatusLine2], false)
+		app.progressArea = rect{area.x, area.bottom() - bar, area.w, bar}
+		return
+	}
+	setVisible(c[idStatusDetail], false)
+
+	widths := make([]int, len(s.links))
+	linksWidth := 0
+	for i, l := range s.links {
+		widths[i] = u.textWidth(u.fonts.body, l.text) + d.px(4)
+		linksWidth += widths[i]
+		if i > 0 {
+			linksWidth += linkGap
+		}
+	}
+	// Positions are worked out from the top of the block, then shifted down.
+	type placement struct {
+		h uintptr
+		r rect
+	}
+	var placed []placement
+	linksAt := func(x, y int) {
+		for i, h := range links[:len(s.links)] {
+			placed = append(placed, placement{h, rect{x, y, widths[i], line}})
+			x += widths[i] + linkGap
+		}
+	}
+	textWidth1 := u.textWidth(u.fonts.body, s.line1)
+	cursor := line
+	line1 := rect{area.x, 0, area.w, line}
+	if s.line2 == "" {
+		if len(s.links) > 0 {
+			if x := area.x + textWidth1 + linkGap; x+linksWidth <= area.right() {
+				line1.w = textWidth1 + d.px(2)
+				linksAt(x, 0)
+			} else {
+				linksAt(area.x, cursor+d.px(2))
+				cursor += d.px(2) + line
+			}
+		}
+	} else {
+		height2 := min(u.textHeight(u.fonts.body, s.line2, area.w), 2*line)
+		top2 := cursor + d.px(2)
+		line2 := rect{area.x, top2, area.w, height2}
+		cursor = top2 + height2
+		if len(s.links) > 0 {
+			textWidth2 := u.textWidth(u.fonts.body, s.line2)
+			if x := area.x + textWidth2 + linkGap; height2 <= line && x+linksWidth <= area.right() {
+				line2.w = textWidth2 + d.px(2)
+				linksAt(x, top2)
+			} else {
+				linksAt(area.x, cursor+d.px(2))
+				cursor += d.px(2) + line
+			}
+		}
+		placed = append(placed, placement{c[idStatusLine2], line2})
+	}
+	placed = append(placed, placement{c[idStatus], line1})
+	stripTop := 0
+	if len(s.shares) > 0 {
+		stripTop = cursor + d.px(12)
+		cursor = stripTop + d.px(6+8) + legendHeight(s.shares, area.w)
+	}
+	top := area.bottom() - cursor
+	for _, p := range placed {
+		p.r.y += top
+		move(p.h, p.r)
+	}
+	setVisible(c[idStatus], s.line1 != "")
+	setVisible(c[idStatusLine2], s.line2 != "")
+	if len(s.shares) > 0 {
+		app.stripArea = rect{area.x, top + stripTop, area.w, d.px(6)}
+	}
 }
 
-func control(parent uintptr, class, text string, style uint32, x, y, cx, cy, id int) uintptr {
-	h, _, _ := procCreateWindowEx.Call(0, uintptr(unsafe.Pointer(w(class))), uintptr(unsafe.Pointer(w(text))), uintptr(style), uintptr(x), uintptr(y), uintptr(cx), uintptr(cy), parent, uintptr(id), 0, 0)
-	if h != 0 && uiFont != 0 {
-		procSendMessage.Call(h, WM_SETFONT, uiFont, 1)
+var colourNames = [7]string{"White", "Blue", "Black", "Red", "Green", "Multicolour", "Colourless"}
+
+// legendItems lays the colour legend out in rows inside width.
+func legendItems(shares []colourShare, width int) (items []rect, height int) {
+	u := app.ui
+	d := u.dpi
+	swatch, gap, row := d.px(8), d.px(16), d.px(16)
+	x, y := 0, 0
+	for _, s := range shares {
+		w := swatch + d.px(6) + u.textWidth(u.fonts.caption, legendLabel(s))
+		if x > 0 && x+w > width {
+			x, y = 0, y+row+d.px(4)
+		}
+		items = append(items, rect{x, y, w, row})
+		x += w + gap
 	}
+	if len(items) == 0 {
+		return nil, 0
+	}
+	return items, y + row
+}
+
+func legendHeight(shares []colourShare, width int) int {
+	_, h := legendItems(shares, width)
 	return h
 }
-func label(parent uintptr, text string, x, y, cx, cy int) uintptr {
-	return control(parent, "STATIC", text, WS_CHILD|WS_VISIBLE|SS_LEFT, x, y, cx, cy, 0)
+
+func legendLabel(s colourShare) string {
+	return fmt.Sprintf("%s %d%%", colourNames[s.index], s.percent)
 }
-func button(parent uintptr, text string, x, y, cx, cy, id int) uintptr {
-	h := control(parent, "BUTTON", text, WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_PUSHBUTTON, x, y, cx, cy, id)
-	app.controls[id] = h
-	return h
-}
-func checkbox(parent uintptr, text string, x, y, cx, id int) uintptr {
-	return control(parent, "BUTTON", text, WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_AUTOCHECKBOX, x, y, cx, 24, id)
-}
-func setText(h uintptr, s string) {
-	if h != 0 {
-		procSetWindowText.Call(h, uintptr(unsafe.Pointer(w(s))))
+
+// paintStatusExtras draws the progress line and the colour breakdown.
+func paintStatusExtras(hdc uintptr) {
+	p := theme.palette
+	d := app.ui.dpi
+	if r := app.progressArea; r.w > 0 {
+		fillRect(hdc, rect{r.x, r.y + r.h/2, r.w, 1}, p.progressTrack)
+		filled := r.w * max(0, min(app.status.percent, 100)) / 100
+		if filled > 0 {
+			roundRect(hdc, rect{r.x, r.y, filled, r.h}, r.h/2, p.accent, p.accent)
+		}
+	}
+	shares := app.status.shares
+	r := app.stripArea
+	if r.w <= 0 || len(shares) == 0 {
+		return
+	}
+	gap := d.px(2)
+	total := 0
+	for _, s := range shares {
+		total += s.count
+	}
+	available := r.w - gap*(len(shares)-1)
+	x := r.x
+	for i, s := range shares {
+		w := available * s.count / total
+		if i == len(shares)-1 {
+			w = r.right() - x
+		}
+		fillRect(hdc, rect{x, r.y, w, r.h}, p.colours[s.index])
+		x += w + gap
+	}
+	items, _ := legendItems(shares, r.w)
+	top := r.bottom() + d.px(8)
+	swatch := d.px(8)
+	for i, s := range shares {
+		item := items[i]
+		item.x += r.x
+		item.y += top
+		roundRect(hdc, rect{item.x, item.y + (item.h-swatch)/2, swatch, swatch}, d.px(2), p.colours[s.index], p.colours[s.index])
+		text := rect{item.x + swatch + d.px(6), item.y, item.w - swatch - d.px(6), item.h}
+		drawText(hdc, legendLabel(s), text, app.ui.fonts.caption, p.textSecondary, DT_VCENTER|DT_SINGLELINE)
 	}
 }
-func getText(h uintptr) string {
-	n, _, _ := procGetWindowTextLength.Call(h)
-	buf := make([]uint16, n+1)
-	procGetWindowText.Call(h, uintptr(unsafe.Pointer(&buf[0])), n+1)
-	return syscall.UTF16ToString(buf)
-}
+
 func appendLog(s string) {
 	h := app.controls[idLog]
 	if h == 0 {
@@ -475,49 +636,29 @@ func appendLog(s string) {
 	procSendMessage.Call(h, EM_SETSEL, 0x7fffffff, 0x7fffffff)
 	procSendMessage.Call(h, EM_REPLACESEL, 0, uintptr(unsafe.Pointer(w(s))))
 }
-func message(hwnd uintptr, text, title string, flags uintptr) int {
-	r, _, _ := procMessageBox.Call(hwnd, uintptr(unsafe.Pointer(w(text))), uintptr(unsafe.Pointer(w(title))), flags)
-	return int(r)
-}
 
 func populateProfiles() {
-	procSendMessage.Call(app.controls[idProfile], CB_RESETCONTENT, 0, 0)
+	combo := app.controls[idProfile]
+	procSendMessage.Call(combo, CB_RESETCONTENT, 0, 0)
 	selected := 0
 	for i, p := range app.profiles {
-		procSendMessage.Call(app.controls[idProfile], CB_ADDSTRING, 0, uintptr(unsafe.Pointer(w(p.Name))))
+		procSendMessage.Call(combo, CB_ADDSTRING, 0, uintptr(unsafe.Pointer(w(p.Name))))
 		if p.ID == app.settings.SelectedProfileID {
 			selected = i
 		}
 	}
-	procSendMessage.Call(app.controls[idProfile], CB_SETCURSEL, uintptr(selected), 0)
+	procSendMessage.Call(combo, CB_SETCURSEL, uintptr(selected), 0)
 	applyProfile(app.profiles[selected])
 }
+
 func currentProfileIndex() int {
 	r, _, _ := procSendMessage.Call(app.controls[idProfile], CB_GETCURSEL, 0, 0)
-	return int(r)
-}
-func applyProfile(p core.Profile) {
-	setText(app.controls[idProfileSummary], profileSummary(p, app.settings.BackupRetention))
+	return int(int32(r))
 }
 
-func profileSummary(p core.Profile, retention int) string {
-	parts := []string{"Arena data", "Printing rows", core.LegalityLabel(p.Legality)}
-	if p.Rich {
-		parts[0] = "Rich metadata"
-	}
-	if p.Aggregate {
-		parts[1] = "Aggregated by card name"
-	}
-	if p.ChangesOnly {
-		parts[1] = "Changes only"
-	}
-	if p.Timestamped {
-		parts = append(parts, "Timestamped filename")
-	}
-	if p.Backup {
-		parts = append(parts, fmt.Sprintf("Keep %d backups", retention))
-	}
-	return strings.Join(parts, "  •  ")
+func applyProfile(p core.Profile) {
+	setText(app.controls[idProfileSummary], profileSummary(p, app.settings.BackupRetention))
+	layoutMainWindow()
 }
 
 func handleCommand(id, notify int) {
@@ -526,71 +667,47 @@ func handleCommand(id, notify int) {
 		if notify == CBN_SELCHANGE {
 			idx := currentProfileIndex()
 			if idx >= 0 && idx < len(app.profiles) {
-				applyProfile(app.profiles[idx])
 				app.settings.SelectedProfileID = app.profiles[idx].ID
 				saveSettings()
+				applyProfile(app.profiles[idx])
 			}
 		}
+		return
+	case idOutput:
+		return
+	}
+	if notify != BN_CLICKED {
+		return
+	}
+	switch id {
 	case idProfileOptions:
 		showProfileEditor()
 	case idBrowse:
 		if path := browseFolder(app.hwnd); path != "" {
 			setText(app.controls[idOutput], path)
+			app.settings.OutputDir = path
+			saveSettings()
 		}
 	case idExport:
-		startExport()
-	case idCancel:
-		if app.cancel != nil {
-			app.cancel()
-			appendLog("Cancellation requested…\r\n")
-		}
-	case idHistory:
-		text, err := core.RecentHistory(app.paths, 220)
-		if err != nil {
-			message(app.hwnd, err.Error(), "Could not read collection history", MB_OK|MB_ICONERROR)
-			return
-		}
-		showDetails(true)
-		setText(app.controls[idLog], text)
-	case idDashboard:
-		openExistingPath(filepath.Join(app.paths.Root, "last_dashboard.html"), "No dashboard has been generated yet. Run an export first.")
-	case idOpenCache:
-		openPath(app.paths.Runtime)
-	case idClearCache:
 		if app.running {
-			message(app.hwnd, "Wait for the current export to finish before clearing the cache.", core.AppName, MB_OK|MB_ICONINFORMATION)
-			return
+			cancelExport()
+		} else {
+			startExport()
 		}
-		if message(app.hwnd, "Clear all cached Scryfall metadata? The next Rich export will rebuild it.", core.AppName, MB_YESNO|MB_ICONWARNING) == IDYES {
-			if err := core.ClearCache(app.paths); err != nil {
-				message(app.hwnd, err.Error(), core.AppName, MB_OK|MB_ICONERROR)
-			} else {
-				appendLog("Scryfall cache cleared.\r\n")
-				showCacheSummary()
-			}
+	case idLinkA, idLinkB:
+		i := 0
+		if id == idLinkB {
+			i = 1
 		}
-	case idCheckUpdates:
-		startUpdateCheck(true)
-	case idAbout:
-		showAbout()
-	case idOpenLast:
-		openLastExport()
+		if i < len(app.status.links) && app.status.links[i].action != nil {
+			app.status.links[i].action()
+		}
 	case idDetails:
 		showDetails(!app.detailsVisible)
-	case idMenuOpenOutput:
-		openExistingPath(strings.TrimSpace(getText(app.controls[idOutput])), "The selected output folder does not exist yet.")
-	case idMenuExit:
-		procPostMessage.Call(app.hwnd, WM_CLOSE, 0, 0)
-	case idMenuRefreshMetadata:
-		if app.running {
-			return
-		}
-		app.refreshAll = !app.refreshAll
-		updateMenuChecks()
-	case idMenuAutoUpdates:
-		app.settings.AutoCheckUpdates = !app.settings.AutoCheckUpdates
-		saveSettings()
-		updateMenuChecks()
+	case idMore:
+		showMoreMenu()
+	default:
+		handleMenuCommand(id)
 	}
 }
 
@@ -615,7 +732,10 @@ func startExport() {
 	ctx, cancel := context.WithCancel(context.Background())
 	app.cancel = cancel
 	app.running = true
-	enableRunning(true)
+	app.cancelling = false
+	app.exportProfile = profile
+	setRunning(true)
+	showStatus(statusView{kind: statusRunning, line1: "Starting export"})
 	setText(app.controls[idLog], "")
 	appendLog("Starting " + profile.Name + " export…\r\n")
 	refreshAll := app.refreshAll
@@ -633,44 +753,65 @@ func startExport() {
 		procPostMessage.Call(app.hwnd, WM_APP_DONE, 0, 0)
 	}()
 }
-func enableRunning(v bool) {
-	procEnableWindow.Call(app.controls[idExport], boolPtr(!v))
-	procEnableWindow.Call(app.controls[idCancel], boolPtr(v))
-	for _, id := range []int{idProfile, idProfileOptions, idBrowse, idOpenLast} {
-		procEnableWindow.Call(app.controls[id], boolPtr(!v))
+
+func cancelExport() {
+	if app.cancel == nil || app.cancelling {
+		return
 	}
+	app.cancelling = true
+	app.cancel()
+	setText(app.controls[idExport], "Cancelling…")
+	setEnabled(app.controls[idExport], false)
+	app.status.line1 = "Cancelling export"
+	setText(app.controls[idStatus], app.status.line1)
+	appendLog("Cancellation requested…\r\n")
 }
-func boolPtr(v bool) uintptr {
-	if v {
-		return 1
+
+// setRunning switches the form between editing and exporting.
+func setRunning(running bool) {
+	u, c := app.ui, app.controls
+	for _, id := range []int{idProfile, idProfileOptions, idBrowse} {
+		setEnabled(c[id], !running)
 	}
-	return 0
+	for _, id := range []int{idProfileLabel, idProfileSummary, idOutputLabel, idOutput} {
+		u.setDimmed(c[id], running)
+	}
+	export := c[idExport]
+	if running {
+		setText(export, "Cancel")
+		u.roles[export] = roleButton
+	} else {
+		setText(export, "Export collection")
+		u.roles[export] = roleAccent
+	}
+	setEnabled(export, true)
+	invalidate(export)
 }
+
 func finishExport() {
 	app.mu.Lock()
 	res, err := app.result, app.err
 	app.mu.Unlock()
 	app.running = false
+	app.cancelling = false
 	app.cancel = nil
-	enableRunning(false)
+	setRunning(false)
 	app.refreshAll = false
-	updateMenuChecks()
 	if finishCloseIfIdle() {
 		return
 	}
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
-			setText(app.controls[idStatus], "Cancelled")
+			showStatus(statusView{kind: statusResult, line1: "Export cancelled.", role: roleSecondary})
 			appendLog("Export cancelled.\r\n")
 			return
 		}
-		setText(app.controls[idStatus], "Export failed")
+		showStatus(statusView{kind: statusResult, line1: "Export failed.", role: roleCritical, line2: shortError(err.Error()), links: []statusLink{{"Show details", func() { showDetails(true) }}}})
 		appendLog("ERROR: " + err.Error() + "\r\n")
-		message(app.hwnd, err.Error(), "Export failed", MB_OK|MB_ICONERROR)
 		return
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "Export complete in %s\r\nOutput: %s\r\nUnique printings: %d\r\nUnique names: %d\r\nOwned copies: %d\r\nComplete playsets: %d\r\nStandard-legal printings: %d\r\nNew printings since previous export: %d\r\nNew Scryfall metadata records: %d\r\nCached names: %d\r\n", res.Duration.Round(time.Millisecond), res.OutputPath, res.Stats.UniquePrintings, res.Stats.UniqueNames, res.Stats.TotalCopies, res.Stats.CompletePlaysets, res.Stats.StandardLegal, res.NewPrintings, res.NewMetadata, res.CacheNames)
+	fmt.Fprintf(&b, "Export complete in %s\r\nOutput: %s\r\nRows written: %d\r\nUnique printings: %d\r\nUnique names: %d\r\nOwned copies: %d\r\nComplete playsets: %d\r\nStandard-legal printings: %d\r\nNew printings since previous export: %d\r\nNew card data records: %d\r\nCached names: %d\r\n", res.Duration.Round(time.Millisecond), res.OutputPath, res.Rows, res.Stats.UniquePrintings, res.Stats.UniqueNames, res.Stats.TotalCopies, res.Stats.CompletePlaysets, res.Stats.StandardLegal, res.NewPrintings, res.NewMetadata, res.CacheNames)
 	if res.BackupPath != "" {
 		fmt.Fprintf(&b, "Backup: %s\r\n", res.BackupPath)
 	}
@@ -683,8 +824,50 @@ func finishExport() {
 	setText(app.controls[idLog], b.String())
 	app.settings.LastOutputPath = res.OutputPath
 	saveSettings()
-	message(app.hwnd, "Collection export completed successfully.", core.AppName, MB_OK|MB_ICONINFORMATION)
+	path := res.OutputPath
+	view := statusView{
+		kind:  statusResult,
+		line1: exportResultText(res, app.exportProfile),
+		role:  roleLabel,
+		line2: filepath.Base(path),
+		links: []statusLink{
+			{"Open file", func() { openExistingPath(path, "The exported file is no longer there.") }},
+			{"Show in folder", func() { showInFolder(path) }},
+		},
+	}
+	if app.exportProfile.Rich && !app.exportProfile.ChangesOnly {
+		view.shares = colourShares(res.RowColors)
+	}
+	showStatus(view)
 	showCacheSummary()
+}
+
+// idleStatus describes what to show when nothing is happening: an available
+// update, else when the last export ran.
+func idleStatus() statusView {
+	if app.updateAvailable {
+		manifest := app.updateManifest
+		return statusView{kind: statusIdle, line1: "Version " + manifest.Version + " is available.", role: roleLabel, links: []statusLink{
+			{"Download update", func() { startUpdateDownload(manifest) }},
+			{"What's new", func() {
+				showDetails(true)
+				setText(app.controls[idLog], "Version "+manifest.Version+"\r\n\r\n"+strings.ReplaceAll(manifest.Notes, "\n", "\r\n"))
+			}},
+		}}
+	}
+	snapshot, err := core.LoadLatestSnapshot(app.paths)
+	if err != nil || snapshot.CreatedAt.IsZero() {
+		return statusView{kind: statusIdle}
+	}
+	view := statusView{kind: statusIdle, line1: lastExportText(snapshot.CreatedAt, time.Now()), role: roleSecondary}
+	path := strings.TrimSpace(app.settings.LastOutputPath)
+	if path == "" {
+		path = strings.TrimSpace(snapshot.OutputFile)
+	}
+	if _, err := os.Stat(path); path != "" && err == nil {
+		view.links = []statusLink{{"Open last export", func() { openExistingPath(path, "The last export is no longer there.") }}}
+	}
+	return view
 }
 
 func requestClose(hwnd uintptr) {
@@ -692,7 +875,7 @@ func requestClose(hwnd uintptr) {
 		return
 	}
 	if app.running || app.downloadingUpdate {
-		if message(hwnd, "Background work is still running. Cancel it and close?", core.AppName, MB_YESNO|MB_ICONWARNING) != IDYES {
+		if message(hwnd, "An export or download is still running. Stop it and close?", core.AppName, MB_YESNO|MB_ICONWARNING) != IDYES {
 			return
 		}
 	}
@@ -733,30 +916,12 @@ func showDetails(visible bool) {
 	app.detailsVisible = visible
 	if visible {
 		setText(app.controls[idDetails], "Hide details")
-		procShowWindow.Call(app.controls[idLog], SW_SHOW)
 	} else {
 		setText(app.controls[idDetails], "Show details")
-		procShowWindow.Call(app.controls[idLog], SW_HIDE)
+		delete(app.ui.frames, app.controls[idLog])
 	}
-	var rect RECT
-	if ok, _, _ := procGetWindowRect.Call(app.hwnd, uintptr(unsafe.Pointer(&rect))); ok != 0 {
-		height := 320
-		if visible {
-			height = 720
-		}
-		procSetWindowPos.Call(app.hwnd, 0, 0, 0, uintptr(rect.Right-rect.Left), uintptr(height), SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)
-	}
-	resizeControlsToClient(app.hwnd)
-}
-
-func openLastExport() {
-	path := strings.TrimSpace(app.settings.LastOutputPath)
-	if path == "" {
-		if snapshot, err := core.LoadLatestSnapshot(app.paths); err == nil {
-			path = strings.TrimSpace(snapshot.OutputFile)
-		}
-	}
-	openExistingPath(path, "No previous export is available. Run an export first.")
+	setVisible(app.controls[idLog], visible)
+	resizeMainWindow(visible)
 }
 
 func openExistingPath(path, missingMessage string) {
@@ -771,21 +936,32 @@ func openExistingPath(path, missingMessage string) {
 	openPath(path)
 }
 
+func showInFolder(path string) {
+	if _, err := os.Stat(path); err != nil {
+		openExistingPath(filepath.Dir(path), "The folder is no longer there.")
+		return
+	}
+	args := w(`/select,"` + path + `"`)
+	procShellExecute.Call(0, uintptr(unsafe.Pointer(w("open"))), uintptr(unsafe.Pointer(w("explorer.exe"))), uintptr(unsafe.Pointer(args)), 0, SW_SHOWNORMAL)
+}
+
 func showCacheSummary() {
 	c, err := core.LoadCache(app.paths)
 	if err != nil {
-		appendLog("Cache status: unreadable (" + err.Error() + ")\r\n")
+		appendLog("Card data cache: unreadable (" + err.Error() + ")\r\n")
 		return
 	}
-	appendLog(fmt.Sprintf("Cache status: %d card names, %d exact Arena IDs, %d set names.\r\n", len(c.ByName), len(c.ByArenaID), len(c.SetNames)))
+	appendLog(fmt.Sprintf("Card data cache: %d card names, %d exact Arena IDs, %d set names.\r\n", len(c.ByName), len(c.ByArenaID), len(c.SetNames)))
 }
+
 func showAbout() {
-	text := fmt.Sprintf("%s %s\r\nPublished by %s\r\n\r\nLicensed under GPL-3.0-or-later.\r\nSource: %s\r\n\r\nCache schema: %d\r\nData folder: %s\r\n\r\nCollection data stays on this computer. Rich exports send card names, or Arena card IDs for cards Scryfall can't match by name, to Scryfall only when metadata is missing, more than 7 days old, or a full refresh is requested.\r\n\r\nThis unofficial fan application is not affiliated with Wizards of the Coast or Scryfall. It is provided without warranty; see LICENSE for details.", core.AppName, core.AppVersion, core.Publisher, core.ProjectURL, core.CacheSchema, app.paths.Root)
+	text := fmt.Sprintf("%s %s\r\nPublished by %s\r\n\r\nLicensed under GPL-3.0-or-later.\r\nSource: %s\r\n\r\nCache schema: %d\r\nData folder: %s\r\n\r\nCollection data stays on this computer. Exports with card details send card names, or Arena card IDs for cards Scryfall can't match by name, to Scryfall only when card data is missing, more than 7 days old, or a full refresh is requested.\r\n\r\nThis unofficial fan application is not affiliated with Wizards of the Coast or Scryfall. It is provided without warranty; see LICENSE for details.", core.AppName, core.AppVersion, core.Publisher, core.ProjectURL, core.CacheSchema, app.paths.Root)
 	message(app.hwnd, text, "About", MB_OK|MB_ICONINFORMATION)
 }
+
 func browseFolder(owner uintptr) string {
 	display := make([]uint16, 260)
-	bi := BROWSEINFO{HwndOwner: owner, PszDisplayName: &display[0], LpszTitle: w("Choose the CSV output folder"), UlFlags: BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE}
+	bi := BROWSEINFO{HwndOwner: owner, PszDisplayName: &display[0], LpszTitle: w("Choose where to save exports"), UlFlags: BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE}
 	pidl, _, _ := procBrowseForFolder.Call(uintptr(unsafe.Pointer(&bi)))
 	if pidl == 0 {
 		return ""
@@ -804,6 +980,7 @@ func saveSettings() {
 		appendLog("Could not save settings: " + err.Error() + "\r\n")
 	}
 }
+
 func openPath(path string) {
 	verb := w("open")
 	p := w(path)
@@ -812,6 +989,7 @@ func openPath(path string) {
 		message(app.hwnd, fmt.Sprintf("Windows could not open:\r\n%s\r\n\r\nShell error: %d", path, result), core.AppName, MB_OK|MB_ICONERROR)
 	}
 }
+
 func loadAppIcon(hwnd uintptr) {
 	exe, _ := os.Executable()
 	iconPath := filepath.Join(filepath.Dir(exe), "MTGA Collection Exporter.ico")

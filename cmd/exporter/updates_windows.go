@@ -27,23 +27,20 @@ func startUpdateCheck(manual bool) {
 	feedURL := strings.TrimSpace(app.settings.UpdateFeedURL)
 	if feedURL == "" {
 		if manual {
-			message(app.hwnd, "No update feed is configured.", "Updates", MB_OK|MB_ICONINFORMATION)
+			showStatus(statusView{kind: statusResult, line1: "No update feed is set up.", role: roleSecondary})
 		}
 		return
 	}
 	app.mu.Lock()
 	if app.checkingUpdate {
 		app.mu.Unlock()
-		if manual {
-			message(app.hwnd, "An update check is already running.", "Updates", MB_OK|MB_ICONINFORMATION)
-		}
 		return
 	}
 	app.checkingUpdate = true
 	app.updateManual = manual
 	app.mu.Unlock()
 	if manual {
-		setText(app.controls[idStatus], "Checking for updates…")
+		showStatus(statusView{kind: statusResult, line1: "Checking for updates…", role: roleSecondary})
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	app.mu.Lock()
@@ -63,7 +60,6 @@ func startUpdateCheck(manual bool) {
 
 func finishUpdateCheck() {
 	app.mu.Lock()
-	manifest := app.updateManifest
 	available := app.updateAvailable
 	err := app.updateCheckErr
 	manual := app.updateManual
@@ -75,32 +71,22 @@ func finishUpdateCheck() {
 		return
 	}
 	if err != nil {
+		app.updateAvailable = false
 		if manual {
-			setText(app.controls[idStatus], "Update check failed")
-			message(app.hwnd, err.Error(), "Update check failed", MB_OK|MB_ICONERROR)
+			showStatus(statusView{kind: statusResult, line1: "Couldn't check for updates.", role: roleCritical, line2: shortError(err.Error())})
 		}
+		appendLog("Update check failed: " + err.Error() + "\r\n")
 		return
 	}
 	app.settings.LastUpdateCheck = time.Now()
 	if err := core.SaveSettings(app.paths, app.settings); err != nil {
 		appendLog("Could not save update-check time: " + err.Error() + "\r\n")
 	}
-	if !available {
-		if manual {
-			setText(app.controls[idStatus], "Ready")
-			message(app.hwnd, "You are running the current release.", "Updates", MB_OK|MB_ICONINFORMATION)
-		}
-		return
-	}
-	if !manual {
-		message(app.hwnd, "Version "+manifest.Version+" is available. Use Help > Check for updates to download it.", "Update available", MB_OK|MB_ICONINFORMATION)
-		return
-	}
-	prompt := "Version " + manifest.Version + " is available.\r\n\r\n" + manifest.Notes + "\r\n\r\nDownload and verify it now?"
-	if message(app.hwnd, prompt, "Update available", MB_YESNO|MB_ICONINFORMATION) == IDYES {
-		startUpdateDownload(manifest)
-	} else {
-		setText(app.controls[idStatus], "Ready")
+	switch {
+	case available:
+		showStatus(idleStatus())
+	case manual:
+		showStatus(statusView{kind: statusResult, line1: "You're on the latest version.", role: roleSecondary})
 	}
 }
 
@@ -108,26 +94,25 @@ func startUpdateDownload(manifest core.UpdateManifest) {
 	app.mu.Lock()
 	if app.downloadingUpdate {
 		app.mu.Unlock()
-		message(app.hwnd, "An update download is already running.", "Updates", MB_OK|MB_ICONINFORMATION)
 		return
 	}
 	app.downloadingUpdate = true
 	app.mu.Unlock()
 
-	home, err := os.UserHomeDir()
-	if err != nil {
+	fail := func(err error) {
 		app.mu.Lock()
 		app.downloadingUpdate = false
 		app.mu.Unlock()
-		message(app.hwnd, err.Error(), "Update download failed", MB_OK|MB_ICONERROR)
+		showStatus(statusView{kind: statusResult, line1: "Couldn't download the update.", role: roleCritical, line2: shortError(err.Error())})
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		fail(err)
 		return
 	}
 	parsed, err := url.Parse(manifest.DownloadURL)
 	if err != nil {
-		app.mu.Lock()
-		app.downloadingUpdate = false
-		app.mu.Unlock()
-		message(app.hwnd, err.Error(), "Update download failed", MB_OK|MB_ICONERROR)
+		fail(err)
 		return
 	}
 	name := filepath.Base(parsed.Path)
@@ -135,7 +120,7 @@ func startUpdateDownload(manifest core.UpdateManifest) {
 		name = "MTGA-Collection-Exporter-Update.exe"
 	}
 	destination := filepath.Join(home, "Downloads", name)
-	setText(app.controls[idStatus], "Downloading update…")
+	showStatus(statusView{kind: statusResult, line1: "Downloading version " + manifest.Version + "…", role: roleSecondary})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	app.mu.Lock()
 	app.updateDownloadCancel = cancel
@@ -162,11 +147,13 @@ func finishUpdateDownload() {
 		return
 	}
 	if err != nil {
-		setText(app.controls[idStatus], "Update download failed")
-		message(app.hwnd, err.Error(), "Update download failed", MB_OK|MB_ICONERROR)
+		appendLog("Update download failed: " + err.Error() + "\r\n")
+		showStatus(statusView{kind: statusResult, line1: "Couldn't download the update.", role: roleCritical, line2: shortError(err.Error())})
 		return
 	}
-	setText(app.controls[idStatus], "Update downloaded")
-	message(app.hwnd, "The verified update was downloaded to:\r\n"+path, "Update downloaded", MB_OK|MB_ICONINFORMATION)
-	openPath(path)
+	appendLog("Downloaded and verified the update: " + path + "\r\n")
+	showStatus(statusView{kind: statusResult, line1: "Update downloaded and verified.", role: roleLabel, links: []statusLink{
+		{"Run installer", func() { openExistingPath(path, "The downloaded installer is no longer there.") }},
+		{"Show in folder", func() { showInFolder(path) }},
+	}})
 }

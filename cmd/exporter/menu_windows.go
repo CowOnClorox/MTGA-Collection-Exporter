@@ -2,89 +2,110 @@
 
 package main
 
-import "unsafe"
+import (
+	"path/filepath"
+	"strings"
+	"unsafe"
+
+	"github.com/CowOnClorox/MTGA-Collection-Exporter/core"
+)
 
 const (
 	idMenuOpenOutput = 2001 + iota
-	idMenuExit
+	idMenuHistory
+	idMenuDashboard
 	idMenuRefreshMetadata
+	idMenuOpenCache
+	idMenuClearCache
 	idMenuAutoUpdates
+	idMenuCheckUpdates
+	idMenuAbout
 )
 
-const (
-	MF_STRING    = 0x0000
-	MF_CHECKED   = 0x0008
-	MF_POPUP     = 0x0010
-	MF_SEPARATOR = 0x0800
-	MF_BYCOMMAND = 0x0000
-	MF_UNCHECKED = 0x0000
-)
-
-var (
-	procCreateMenu      = user32.NewProc("CreateMenu")
-	procCreatePopupMenu = user32.NewProc("CreatePopupMenu")
-	procAppendMenu      = user32.NewProc("AppendMenuW")
-	procSetMenu         = user32.NewProc("SetMenu")
-	procDrawMenuBar     = user32.NewProc("DrawMenuBar")
-	procCheckMenuItem   = user32.NewProc("CheckMenuItem")
-)
-
-func createApplicationMenu(hwnd uintptr) {
-	menu, _, _ := procCreateMenu.Call()
-	fileMenu, _, _ := procCreatePopupMenu.Call()
-	toolsMenu, _, _ := procCreatePopupMenu.Call()
-	helpMenu, _, _ := procCreatePopupMenu.Call()
-
-	appendMenuItem(fileMenu, idOpenLast, "Open last export")
-	appendMenuItem(fileMenu, idMenuOpenOutput, "Open output folder")
-	appendMenuSeparator(fileMenu)
-	appendMenuItem(fileMenu, idMenuExit, "Exit")
-
-	appendMenuItem(toolsMenu, idHistory, "Collection history")
-	appendMenuItem(toolsMenu, idDashboard, "Collection dashboard")
-	appendMenuItem(toolsMenu, idOpenCache, "Open cache folder")
-	appendMenuItem(toolsMenu, idClearCache, "Clear metadata cache…")
-	appendMenuSeparator(toolsMenu)
-	appendMenuItem(toolsMenu, idMenuRefreshMetadata, "Refresh all Scryfall metadata on next export")
-
-	appendMenuItem(helpMenu, idMenuAutoUpdates, "Automatically check for updates")
-	appendMenuItem(helpMenu, idCheckUpdates, "Check for updates…")
-	appendMenuSeparator(helpMenu)
-	appendMenuItem(helpMenu, idAbout, "About")
-
-	appendPopup(menu, fileMenu, "File")
-	appendPopup(menu, toolsMenu, "Tools")
-	appendPopup(menu, helpMenu, "Help")
-	app.menu = menu
-	procSetMenu.Call(hwnd, menu)
-	procDrawMenuBar.Call(hwnd)
-	updateMenuChecks()
-}
-
-func appendMenuItem(menu uintptr, id int, text string) {
-	procAppendMenu.Call(menu, MF_STRING, uintptr(id), uintptr(unsafe.Pointer(w(text))))
-}
-
-func appendMenuSeparator(menu uintptr) {
-	procAppendMenu.Call(menu, MF_SEPARATOR, 0, 0)
-}
-
-func appendPopup(menu, popup uintptr, text string) {
-	procAppendMenu.Call(menu, MF_POPUP, popup, uintptr(unsafe.Pointer(w(text))))
-}
-
-func updateMenuChecks() {
-	if app == nil || app.menu == 0 {
+// showMoreMenu opens the More options menu above its button.
+func showMoreMenu() {
+	menu, _, _ := procCreatePopupMenu.Call()
+	if menu == 0 {
 		return
 	}
-	refreshState := uintptr(MF_UNCHECKED)
-	if app.refreshAll {
-		refreshState = MF_CHECKED
+	defer procDestroyMenu.Call(menu)
+	item := func(id int, text string, flags uintptr) {
+		procAppendMenu.Call(menu, MF_STRING|flags, uintptr(id), uintptr(unsafe.Pointer(w(text))))
 	}
-	updateState := uintptr(MF_UNCHECKED)
-	if app.settings.AutoCheckUpdates {
-		updateState = MF_CHECKED
+	separator := func() { procAppendMenu.Call(menu, MF_SEPARATOR, 0, 0) }
+	checked := func(on bool) uintptr {
+		if on {
+			return MF_CHECKED
+		}
+		return 0
 	}
-	procCheckMenuItem.Call(app.menu, idMenuRefreshMetadata, MF_BYCOMMAND|refreshState)
-	procCheckMenuItem.Call(app.menu, idMenuAutoUpdates, MF_BYCOMMAND|updateState)
+	grayed := func(off bool) uintptr {
+		if off {
+			return MF_GRAYED
+		}
+		return 0
+	}
+
+	item(idMenuOpenOutput, "Open output folder", 0)
+	item(idMenuHistory, "Collection history", 0)
+	item(idMenuDashboard, "Collection dashboard", 0)
+	separator()
+	item(idMenuRefreshMetadata, "Refresh all card data on next export", checked(app.refreshAll)|grayed(app.running))
+	item(idMenuOpenCache, "Open cache folder", 0)
+	item(idMenuClearCache, "Clear card data cache…", grayed(app.running))
+	separator()
+	item(idMenuAutoUpdates, "Check for updates automatically", checked(app.settings.AutoCheckUpdates))
+	item(idMenuCheckUpdates, "Check for updates now", grayed(app.checkingUpdate || app.downloadingUpdate))
+	item(idMenuAbout, "About", 0)
+
+	button := windowRect(app.controls[idMore])
+	params := TPMPARAMS{CbSize: uint32(unsafe.Sizeof(TPMPARAMS{})), RcExclude: button}
+	id, _, _ := procTrackPopupMenuEx.Call(menu, TPM_RIGHTALIGN|TPM_BOTTOMALIGN|TPM_VERTICAL|TPM_RETURNCMD|TPM_NONOTIFY, uintptr(button.Right), uintptr(button.Top), app.hwnd, uintptr(unsafe.Pointer(&params)))
+	if id != 0 {
+		handleMenuCommand(int(id))
+	}
+}
+
+func handleMenuCommand(id int) {
+	switch id {
+	case idMenuOpenOutput:
+		openExistingPath(strings.TrimSpace(getText(app.controls[idOutput])), "The output folder does not exist yet.")
+	case idMenuHistory:
+		text, err := core.RecentHistory(app.paths, 220)
+		if err != nil {
+			message(app.hwnd, err.Error(), "Could not read collection history", MB_OK|MB_ICONERROR)
+			return
+		}
+		showDetails(true)
+		setText(app.controls[idLog], text)
+	case idMenuDashboard:
+		openExistingPath(filepath.Join(app.paths.Root, "last_dashboard.html"), "No dashboard has been made yet. Run an export first.")
+	case idMenuRefreshMetadata:
+		if !app.running {
+			app.refreshAll = !app.refreshAll
+		}
+	case idMenuOpenCache:
+		openPath(app.paths.Runtime)
+	case idMenuClearCache:
+		if app.running {
+			return
+		}
+		if message(app.hwnd, "Clear all saved card data? The next export with card details downloads it again.", core.AppName, MB_YESNO|MB_ICONWARNING) != IDYES {
+			return
+		}
+		if err := core.ClearCache(app.paths); err != nil {
+			showStatus(statusView{kind: statusResult, line1: "Couldn't clear the card data cache.", role: roleCritical, line2: shortError(err.Error())})
+			return
+		}
+		appendLog("Card data cache cleared.\r\n")
+		showCacheSummary()
+		showStatus(statusView{kind: statusResult, line1: "Card data cache cleared.", role: roleSecondary})
+	case idMenuAutoUpdates:
+		app.settings.AutoCheckUpdates = !app.settings.AutoCheckUpdates
+		saveSettings()
+	case idMenuCheckUpdates:
+		startUpdateCheck(true)
+	case idMenuAbout:
+		showAbout()
+	}
 }

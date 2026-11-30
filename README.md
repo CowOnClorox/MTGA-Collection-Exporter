@@ -20,6 +20,7 @@ Use the assets attached to the latest GitHub release:
 - Collection history, backups, statistics, and sanity checks
 - Background exports with progress and cancellation
 - Compact export workflow with collapsible diagnostic details
+- Follows the Windows light or dark mode setting and accent colour
 - Automatic tracker-daemon update checks
 - Automatic application update checks and SHA-256-verified downloads
 - No telemetry or account credentials
@@ -28,15 +29,15 @@ Use the assets attached to the latest GitHub release:
 
 - Windows 10 or later, 64-bit
 - MTG Arena open and logged in
-- Internet access for the initial tracker-daemon download and Rich metadata requests
+- Internet access for the initial tracker-daemon download and card details from Scryfall
 
 ## Basic use
 
 1. Open MTG Arena and log in.
 2. Open **Decks** or **Collection**.
 3. Start MTGA Collection Exporter.
-4. Choose an export profile and output folder.
-5. Select **Export Collection**.
+4. Choose a profile and where to save the file.
+5. Select **Export collection**.
 
 Application data is stored under:
 

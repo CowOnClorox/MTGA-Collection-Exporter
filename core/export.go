@@ -225,6 +225,12 @@ func Export(ctx context.Context, p Paths, opt ExportOptions, log *Logger, progre
 		rows = aggregateRows(rows)
 	}
 	res.Stats = stats
+	res.Rows = len(rows)
+	res.RowColors = map[string]int{}
+	for _, row := range rows {
+		res.RowCopies += row.Quantity
+		res.RowColors[colorBucket(row.Colors)] += row.Quantity
+	}
 	res.CacheNames = len(cache.ByName)
 	res.Warnings = warnings
 	reportProgress(progress, Progress{Percent: 80, Stage: "Writing CSV", Detail: "Sorting and writing atomically..."})
@@ -234,11 +240,7 @@ func Export(ctx context.Context, p Paths, opt ExportOptions, log *Logger, progre
 		}
 		return rows[i].Name < rows[j].Name
 	})
-	filename := profileFilename(opt.Profile)
-	if opt.Profile.Timestamped {
-		filename = strings.TrimSuffix(filename, ".csv") + "_" + time.Now().Format("2006-01-02_150405") + ".csv"
-	}
-	outPath := filepath.Join(opt.OutputDir, filename)
+	outPath := filepath.Join(opt.OutputDir, OutputFilename(opt.Profile, time.Now()))
 	csvBytes, err := encodeCSV(rows, opt.Profile.Rich, opt.Profile.Aggregate)
 	if err != nil {
 		return res, err
@@ -327,6 +329,17 @@ func colorBucket(s string) string {
 	}
 	return s
 }
+
+// OutputFilename is the name of the CSV file an export with profile p writes
+// at time at.
+func OutputFilename(p Profile, at time.Time) string {
+	name := profileFilename(p)
+	if p.Timestamped {
+		name = strings.TrimSuffix(name, ".csv") + "_" + at.Format("2006-01-02_150405") + ".csv"
+	}
+	return name
+}
+
 func profileFilename(p Profile) string {
 	switch {
 	case p.ChangesOnly:
