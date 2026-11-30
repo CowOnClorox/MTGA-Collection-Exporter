@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -210,6 +211,103 @@ func UpdateScryfallCache(ctx context.Context, p Paths, cache CacheFile, names []
 	return cache, newCount, nil
 }
 
+// maxArenaLookups caps the one-card-at-a-time fallback in a single export;
+// any remainder is looked up on the next export.
+const maxArenaLookups = 300
+
+// arenaLookupDelay follows Scryfall's request for 50-100 ms between calls.
+var arenaLookupDelay = 100 * time.Millisecond
+
+// UpdateArenaIDMetadata looks up owned printings by Arena ID when the name
+// lookup left them without fresh metadata. Scryfall's name lookup misses
+// many multi-part cards (adventures, Rooms, split and transforming cards)
+// and Alchemy rebalanced cards, which otherwise export with blank legality.
+func UpdateArenaIDMetadata(ctx context.Context, p Paths, cache CacheFile, ids []int, log *Logger, progress func(Progress)) (CacheFile, int, error) {
+	initializeCache(&cache)
+	checkedAt := time.Now()
+	seen := map[int]bool{}
+	pending := make([]int, 0)
+	for _, id := range ids {
+		if id <= 0 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		key := fmt.Sprint(id)
+		if m, ok := cache.ByArenaID[key]; ok && !metadataStale(m, checkedAt) {
+			continue
+		}
+		if t, ok := cache.MissingArenaIDs[key]; ok && checkedAt.Sub(t) < 30*24*time.Hour {
+			continue
+		}
+		pending = append(pending, id)
+	}
+	sort.Ints(pending)
+	if len(pending) > maxArenaLookups {
+		pending = pending[:maxArenaLookups]
+	}
+	found, newCount := 0, 0
+	var lookupErr error
+	for i, id := range pending {
+		if i > 0 {
+			select {
+			case <-ctx.Done():
+				lookupErr = ctx.Err()
+			case <-time.After(arenaLookupDelay):
+			}
+			if lookupErr != nil {
+				break
+			}
+		}
+		reportProgress(progress, Progress{Percent: 55, Stage: "Updating Scryfall metadata", Detail: fmt.Sprintf("Looking up card %d of %d by Arena ID", i+1, len(pending))})
+		key := fmt.Sprint(id)
+		var m CardMeta
+		err := doJSON(ctx, "GET", ScryfallArenaCard+key, nil, &m)
+		var status *httpStatusError
+		if errors.As(err, &status) && status.Code == http.StatusNotFound {
+			cache.MissingArenaIDs[key] = time.Now()
+			continue
+		}
+		if err == nil && strings.TrimSpace(m.Name) == "" {
+			err = errors.New("response did not contain a card")
+		}
+		if err != nil {
+			lookupErr = fmt.Errorf("scryfall Arena ID lookup failed: %w", err)
+			break
+		}
+		m.CachedAt = time.Now()
+		if m.ArenaID == 0 {
+			m.ArenaID = id
+		}
+		if _, existed := cache.ByArenaID[key]; !existed {
+			newCount++
+		}
+		cache.ByArenaID[key] = m
+		delete(cache.MissingArenaIDs, key)
+		found++
+	}
+	if len(pending) > 0 {
+		if err := SaveCache(p, cache); err != nil && lookupErr == nil {
+			lookupErr = err
+		}
+		log.Logf("Scryfall Arena ID lookups: %d requested, %d found.", len(pending), found)
+	}
+	return cache, newCount, lookupErr
+}
+
+// cardsNeedingArenaLookup returns owned printings that still have no
+// metadata, or only stale metadata, after the name lookup.
+func cardsNeedingArenaLookup(cache CacheFile, owned []OwnedCard, local map[int]LocalCard) []int {
+	now := time.Now()
+	ids := make([]int, 0)
+	for _, o := range owned {
+		m, _, ok := CardMetadata(cache, o.GrpID, local[o.GrpID].Title)
+		if !ok || metadataStale(m, now) {
+			ids = append(ids, o.GrpID)
+		}
+	}
+	return ids
+}
+
 func trustedScryfallURL(rawURL string) bool {
 	parsed, err := url.Parse(rawURL)
 	return err == nil &&
@@ -230,6 +328,9 @@ func initializeCache(cache *CacheFile) {
 	}
 	if cache.MissingNames == nil {
 		cache.MissingNames = map[string]time.Time{}
+	}
+	if cache.MissingArenaIDs == nil {
+		cache.MissingArenaIDs = map[string]time.Time{}
 	}
 }
 

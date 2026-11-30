@@ -17,6 +17,17 @@ var httpClient = &http.Client{
 
 const maxJSONResponseBytes = 64 << 20
 
+// httpStatusError reports a non-2xx response so callers can tell a missing
+// resource (404) from a failed request.
+type httpStatusError struct {
+	Code int
+	Body string
+}
+
+func (e *httpStatusError) Error() string {
+	return fmt.Sprintf("HTTP %d: %s", e.Code, e.Body)
+}
+
 func safeRedirect(request *http.Request, previous []*http.Request) error {
 	if len(previous) >= 5 {
 		return fmt.Errorf("stopped after %d redirects", len(previous))
@@ -64,7 +75,7 @@ func doJSON(ctx context.Context, method, url string, body any, out any) error {
 		if len(b) > maxErrorBytes {
 			b = b[:maxErrorBytes]
 		}
-		return fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(b))
+		return &httpStatusError{Code: resp.StatusCode, Body: string(b)}
 	}
 	if out == nil {
 		return nil
