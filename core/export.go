@@ -141,6 +141,12 @@ func Export(ctx context.Context, p Paths, opt ExportOptions, log *Logger, progre
 			warnings = append(warnings, "Scryfall enrichment failed; continuing with available cached and Arena-local data: "+err.Error())
 		} else {
 			res.NewMetadata = newMeta
+			var newByID int
+			cache, newByID, err = UpdateArenaIDMetadata(ctx, p, cache, cardsNeedingArenaLookup(cache, owned, localMap), log, progress)
+			if err != nil {
+				warnings = append(warnings, "Some cards could not be looked up by Arena ID; continuing with available data: "+err.Error())
+			}
+			res.NewMetadata += newByID
 		}
 	}
 	reportProgress(progress, Progress{Percent: 58, Stage: "Building export", Detail: "Preparing collection rows..."})

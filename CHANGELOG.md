@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.5
+
+- Looked up cards by Arena ID when Scryfall cannot match them by name, so adventure, split, Room, transforming and Alchemy rebalanced cards get metadata and legalities instead of blank values.
+- Format-filtered exports no longer fail with "legality is unavailable" because of those cards, unless Scryfall does not recognise a card's Arena ID either.
+
 ## 1.0.4
 
 - Setup retries replacing an existing installation for up to 10 seconds while Windows or antivirus still holds the old files, and restores the previous version if it cannot.

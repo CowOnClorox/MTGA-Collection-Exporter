@@ -780,7 +780,7 @@ func showCacheSummary() {
 	appendLog(fmt.Sprintf("Cache status: %d card names, %d exact Arena IDs, %d set names.\r\n", len(c.ByName), len(c.ByArenaID), len(c.SetNames)))
 }
 func showAbout() {
-	text := fmt.Sprintf("%s %s\r\nPublished by %s\r\n\r\nLicensed under GPL-3.0-or-later.\r\nSource: %s\r\n\r\nCache schema: %d\r\nData folder: %s\r\n\r\nCollection data stays on this computer. Rich exports send card names to Scryfall only when metadata is missing, more than 7 days old, or a full refresh is requested.\r\n\r\nThis unofficial fan application is not affiliated with Wizards of the Coast or Scryfall. It is provided without warranty; see LICENSE for details.", core.AppName, core.AppVersion, core.Publisher, core.ProjectURL, core.CacheSchema, app.paths.Root)
+	text := fmt.Sprintf("%s %s\r\nPublished by %s\r\n\r\nLicensed under GPL-3.0-or-later.\r\nSource: %s\r\n\r\nCache schema: %d\r\nData folder: %s\r\n\r\nCollection data stays on this computer. Rich exports send card names, or Arena card IDs for cards Scryfall can't match by name, to Scryfall only when metadata is missing, more than 7 days old, or a full refresh is requested.\r\n\r\nThis unofficial fan application is not affiliated with Wizards of the Coast or Scryfall. It is provided without warranty; see LICENSE for details.", core.AppName, core.AppVersion, core.Publisher, core.ProjectURL, core.CacheSchema, app.paths.Root)
 	message(app.hwnd, text, "About", MB_OK|MB_ICONINFORMATION)
 }
 func browseFolder(owner uintptr) string {

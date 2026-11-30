@@ -170,6 +170,132 @@ func TestUpdateScryfallCacheRefreshesOtherPrintings(t *testing.T) {
 	}
 }
 
+func stubScryfallArena(t *testing.T, handler func(id string) (int, string)) *[]string {
+	t.Helper()
+	var requested []string
+	previousClient, previousDelay := httpClient, arenaLookupDelay
+	arenaLookupDelay = 0
+	httpClient = &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		url := request.URL.String()
+		if !strings.HasPrefix(url, ScryfallArenaCard) {
+			t.Fatalf("unexpected request %s", url)
+		}
+		id := strings.TrimPrefix(url, ScryfallArenaCard)
+		requested = append(requested, id)
+		status, body := handler(id)
+		response := jsonResponse(request, body)
+		response.StatusCode = status
+		return response, nil
+	})}
+	t.Cleanup(func() { httpClient, arenaLookupDelay = previousClient, previousDelay })
+	return &requested
+}
+
+func TestUpdateArenaIDMetadataFillsCardsTheNameLookupMissed(t *testing.T) {
+	stubScryfallArena(t, func(id string) (int, string) {
+		if id == "70186" {
+			return http.StatusOK, `{"name":"Brazen Borrower // Petty Theft","arena_id":70186,"set":"eld","legalities":{"standard":"not_legal","brawl":"legal"}}`
+		}
+		return http.StatusNotFound, `{"object":"error","status":404}`
+	})
+	cache := CacheFile{Schema: CacheSchema}
+	updated, count, err := UpdateArenaIDMetadata(
+		context.Background(),
+		Paths{Cache: filepath.Join(t.TempDir(), "cache.json")},
+		cache,
+		[]int{70186, 99999, 70186},
+		nil,
+		nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatalf("new count = %d", count)
+	}
+	meta, match, ok := CardMetadata(updated, 70186, "Brazen Borrower")
+	if !ok || match != "arena_id" || meta.Legalities.Brawl != "legal" {
+		t.Fatalf("metadata = %+v, match = %q, ok = %v", meta, match, ok)
+	}
+	if _, ok := updated.MissingArenaIDs["99999"]; !ok {
+		t.Fatal("unknown Arena ID was not recorded as missing")
+	}
+}
+
+func TestUpdateArenaIDMetadataSkipsFreshAndRecentlyMissingIDs(t *testing.T) {
+	requested := stubScryfallArena(t, func(id string) (int, string) {
+		return http.StatusOK, `{"name":"Stale Card","arena_id":3,"legalities":{"standard":"banned"}}`
+	})
+	now := time.Now()
+	cache := CacheFile{
+		Schema: CacheSchema,
+		ByArenaID: map[string]CardMeta{
+			"1": {Name: "Fresh Card", ArenaID: 1, CachedAt: now},
+			"3": {Name: "Stale Card", ArenaID: 3, CachedAt: now.Add(-MetadataMaxAge - time.Hour)},
+		},
+		MissingArenaIDs: map[string]time.Time{"2": now},
+	}
+	updated, _, err := UpdateArenaIDMetadata(
+		context.Background(),
+		Paths{Cache: filepath.Join(t.TempDir(), "cache.json")},
+		cache,
+		[]int{1, 2, 3},
+		nil,
+		nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(*requested) != 1 || (*requested)[0] != "3" {
+		t.Fatalf("requested = %v, want only the stale ID", *requested)
+	}
+	if got := updated.ByArenaID["3"].Legalities.Standard; got != "banned" {
+		t.Fatalf("stale card was not refreshed: %q", got)
+	}
+}
+
+func TestUpdateArenaIDMetadataStopsOnServerError(t *testing.T) {
+	requested := stubScryfallArena(t, func(id string) (int, string) {
+		return http.StatusInternalServerError, `{"object":"error","status":500}`
+	})
+	updated, _, err := UpdateArenaIDMetadata(
+		context.Background(),
+		Paths{Cache: filepath.Join(t.TempDir(), "cache.json")},
+		CacheFile{Schema: CacheSchema},
+		[]int{10, 11},
+		nil,
+		nil,
+	)
+	if err == nil {
+		t.Fatal("server error was not reported")
+	}
+	if len(*requested) != 1 {
+		t.Fatalf("kept requesting after a server error: %v", *requested)
+	}
+	if len(updated.MissingArenaIDs) != 0 {
+		t.Fatalf("server error was recorded as a missing card: %v", updated.MissingArenaIDs)
+	}
+}
+
+func TestCardsNeedingArenaLookup(t *testing.T) {
+	now := time.Now()
+	cache := CacheFile{
+		Schema:    CacheSchema,
+		ByName:    map[string]CardMeta{"named card": {Name: "Named Card", CachedAt: now}},
+		ByArenaID: map[string]CardMeta{"2": {Name: "Old Card", ArenaID: 2, CachedAt: now.Add(-MetadataMaxAge - time.Hour)}},
+	}
+	owned := []OwnedCard{{GrpID: 1, Owned: 1}, {GrpID: 2, Owned: 1}, {GrpID: 3, Owned: 1}}
+	local := map[int]LocalCard{
+		1: {GrpID: 1, Title: "Named Card"},
+		2: {GrpID: 2, Title: "Old Card"},
+		3: {GrpID: 3, Title: "Brazen Borrower"},
+	}
+	got := cardsNeedingArenaLookup(cache, owned, local)
+	if len(got) != 2 || got[0] != 2 || got[1] != 3 {
+		t.Fatalf("ids = %v, want [2 3]", got)
+	}
+}
+
 func jsonResponse(request *http.Request, body string) *http.Response {
 	return &http.Response{
 		StatusCode: http.StatusOK,

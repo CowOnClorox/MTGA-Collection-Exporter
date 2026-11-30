@@ -46,7 +46,7 @@ Application data is stored under:
 
 ## Privacy
 
-The application does not transmit collection files, credentials, player identifiers, or telemetry. Rich exports send card names to Scryfall when they are missing from the local cache or their cached data is more than 7 days old. GitHub is contacted for application and tracker-daemon downloads. See [PRIVACY.md](PRIVACY.md).
+The application does not transmit collection files, credentials, player identifiers, or telemetry. Rich exports send card names to Scryfall when they are missing from the local cache or their cached data is more than 7 days old. Cards Scryfall can't match by name are looked up by their public Arena card ID instead. GitHub is contacted for application and tracker-daemon downloads. See [PRIVACY.md](PRIVACY.md).
 
 ## Building
 

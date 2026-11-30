@@ -11,7 +11,9 @@ const (
 	DefaultPort   = 6842
 	GitHubLatest  = "https://api.github.com/repos/frcaton/mtga-tracker-daemon/releases/latest"
 	ScryfallCards = "https://api.scryfall.com/cards/collection"
-	ScryfallSets  = "https://api.scryfall.com/sets"
+	// ScryfallArenaCard is followed by an Arena card ID (grpId).
+	ScryfallArenaCard = "https://api.scryfall.com/cards/arena/"
+	ScryfallSets      = "https://api.scryfall.com/sets"
 )
 
 type OwnedCard struct {
@@ -77,6 +79,9 @@ type CacheFile struct {
 	ByArenaID    map[string]CardMeta  `json:"by_arena_id"`
 	SetNames     map[string]string    `json:"set_names"`
 	MissingNames map[string]time.Time `json:"missing_names"`
+	// MissingArenaIDs records Arena IDs Scryfall did not recognise, so they
+	// are not requested again on every export.
+	MissingArenaIDs map[string]time.Time `json:"missing_arena_ids,omitempty"`
 }
 
 type Profile struct {
